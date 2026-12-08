@@ -2,6 +2,7 @@ import { useRef, useState } from 'react';
 import Modal from './Modal';
 import { parseAmountInput } from '../utils/calendarDates';
 import { saveStartingBalance } from '../services/adjustmentService';
+import { ApiError } from '../services/apiClient';
 import './StartingBalanceDialog.css';
 
 /**
@@ -9,7 +10,7 @@ import './StartingBalanceDialog.css';
  * Saving records it as an unplanned income dated today. Skipping (button, ×, Esc, or a click
  * outside) is always allowed: the user is prompted, never forced.
  */
-function StartingBalanceDialog({ onSaved, onSkip }) {
+function StartingBalanceDialog({ onSaved, onSkip, onSessionExpired }) {
   const [amountText, setAmountText] = useState('');
   const [error, setError] = useState('');
   const [isSaving, setIsSaving] = useState(false);
@@ -33,6 +34,10 @@ function StartingBalanceDialog({ onSaved, onSkip }) {
       await saveStartingBalance(parsed.value);
       onSaved();
     } catch (err) {
+      if (err instanceof ApiError && err.status === 401) {
+        onSessionExpired(); // the session ended while the pop-up was open: back to login
+        return;
+      }
       setError(err.message);
       savingRef.current = false;
       setIsSaving(false);

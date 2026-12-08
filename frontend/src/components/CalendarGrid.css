@@ -74,7 +74,13 @@
   text-align: left;
 }
 
+/* Marked days are buttons, which centre their content top-to-bottom by default; this keeps the
+   day number in the top left corner, the same place as in plain days. */
 .calendar-day--marked {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: flex-start;
   cursor: pointer;
 }
 

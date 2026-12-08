@@ -152,6 +152,19 @@ test('log out returns to the login page', async () => {
   expect(logout).toHaveBeenCalled();
 });
 
+test('returns to login when saving the starting balance answers 401', async () => {
+  render(<App />);
+  await screen.findByRole('heading', { name: 'Bank of SE3910' });
+  await logInAs(newUser);
+  saveStartingBalance.mockRejectedValue(new ApiError(401, 'Not logged in'));
+
+  const dialog = await screen.findByRole('dialog', { name: 'Set your starting balance' });
+  fireEvent.change(within(dialog).getByLabelText('Starting balance ($)'), { target: { value: '1500' } });
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+
+  expect(await screen.findByRole('heading', { name: 'Bank of SE3910' })).toBeInTheDocument();
+});
+
 test('returns to login when a call answers 401', async () => {
   getMe.mockResolvedValue(demoUser);
   getMonth.mockRejectedValue(new ApiError(401, 'Not logged in'));

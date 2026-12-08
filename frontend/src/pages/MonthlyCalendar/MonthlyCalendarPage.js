@@ -111,7 +111,13 @@ function MonthlyCalendarPage({ me, onLogout, onMeChanged, onSessionExpired }) {
           onClose={() => setSelectedDay(null)}
         />
       )}
-      {showStartingBalance && <StartingBalanceDialog onSaved={handleStartingBalanceSaved} onSkip={handleSkip} />}
+      {showStartingBalance && (
+        <StartingBalanceDialog
+          onSaved={handleStartingBalanceSaved}
+          onSkip={handleSkip}
+          onSessionExpired={onSessionExpired}
+        />
+      )}
     </div>
   );
 }
