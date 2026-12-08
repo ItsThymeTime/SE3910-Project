@@ -7,7 +7,11 @@
   min-height: 100vh;
 }
 
+/* The calendar is centred top-to-bottom in the window. */
 .calendar-main {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
   padding: 32px;
   box-sizing: border-box;
   min-width: 0; /* lets the grid column shrink instead of overflowing */
@@ -18,14 +22,18 @@
   color: #b3261e;
 }
 
+/* The welcome message and balance are centred top-to-bottom in the window;
+   Log out is pinned to the bottom right corner. */
 .calendar-panel {
+  position: relative;
   display: flex;
   flex-direction: column;
   align-items: center;
+  justify-content: center;
   /* A very light tint of the logo green, with a thin divider, as on the login page. */
   background: #ebf3ee;
   border-left: 1px solid #c9ddd1;
-  padding: 48px 24px 24px;
+  padding: 48px 24px;
   box-sizing: border-box;
   text-align: center;
 }
@@ -53,10 +61,11 @@
   color: #006648;
 }
 
-/* Styled as a link; sits at the bottom right of the panel. */
+/* Styled as a link; sits at the bottom right of the panel without moving the centred content. */
 .calendar-logout {
-  align-self: flex-end;
-  margin-top: auto;
+  position: absolute;
+  right: 24px;
+  bottom: 24px;
   border: none;
   background: none;
   padding: 0;
@@ -107,8 +116,7 @@
   }
 
   .calendar-logout {
-    align-self: auto;
-    margin-top: 0;
+    position: static;
   }
 
   .calendar-main {
