@@ -7,24 +7,34 @@
 }
 
 .login-image {
-  background-color: #1f5f8b; /* placeholder colour, shown until a real image is added */
-  background-size: cover;
+  /* Pure white, matching the logo JPG's own background so its edges are invisible. */
+  background-color: #ffffff;
+  background-image: url('../../assets/commercebank_logo.jpg');
+  background-repeat: no-repeat;
   background-position: center;
-  /* To use a real image: put it in src/assets/ and uncomment the next line with its file name. */
-  /* background-image: url('../../assets/login-image.jpg'); */
+  /* "contain" scales the logo to fit inside the padded area, keeping its proportions, so it is
+     never cropped and never taller than the window. The side padding grows on wide screens,
+     which caps the logo at 480px wide; it always keeps at least 48px of space around it. */
+  background-size: contain;
+  background-origin: content-box;
+  padding: 48px max(48px, calc(50% - 240px));
+  box-sizing: border-box;
 }
 
 .login-panel {
   display: flex;
   align-items: center;
   justify-content: center;
-  background: #ffffff;
+  /* A very light tint of the logo green, with a thin divider, to set the form apart from the white logo side. */
+  background: #ebf3ee;
+  border-left: 1px solid #c9ddd1;
   padding: 32px 24px;
   box-sizing: border-box;
 }
 
-/* The form keeps the shared .card field styles, but sits directly on the white panel. */
+/* The form keeps the shared .card field styles, but sits directly on the tinted panel. */
 .login-panel .card {
+  background: transparent;
   border: none;
   border-radius: 0;
   padding: 0;
@@ -38,5 +48,10 @@
 
   .login-image {
     display: none;
+  }
+
+  /* No logo beside the form, so no divider line either */
+  .login-panel {
+    border-left: none;
   }
 }

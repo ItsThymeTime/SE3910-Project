@@ -18,7 +18,7 @@ beforeEach(() => {
 
 test('shows the login form when nobody is logged in', () => {
   render(<App />);
-  expect(screen.getByRole('heading', { name: 'Personal Budget' })).toBeInTheDocument();
+  expect(screen.getByRole('heading', { name: 'Bank of SE3910' })).toBeInTheDocument();
   expect(screen.getByLabelText('Username')).toBeInTheDocument();
   expect(screen.getByLabelText('Password')).toBeInTheDocument();
 });
@@ -51,6 +51,6 @@ test('log out returns to the login page', () => {
 
   fireEvent.click(screen.getByRole('button', { name: 'Log out' }));
 
-  expect(screen.getByRole('heading', { name: 'Personal Budget' })).toBeInTheDocument();
+  expect(screen.getByRole('heading', { name: 'Bank of SE3910' })).toBeInTheDocument();
   expect(sessionStorage.getItem('budgetUsername')).toBeNull();
 });
