@@ -15,17 +15,20 @@ import {
 const keysOf = (weeks) => weeks.flat().filter(Boolean).map((cell) => cell.key);
 
 describe('buildMonthWeeks', () => {
-  test('December 2026 starts on Tuesday and has 5 weeks', () => {
+  test('December 2026 starts on Tuesday; its 5 weeks are padded with a blank sixth week', () => {
     const weeks = buildMonthWeeks(2026, 12);
 
-    expect(weeks).toHaveLength(5);
+    expect(weeks).toHaveLength(6);
     expect(weeks[0].slice(0, 3)).toEqual([null, null, { key: '2026-12-01', day: 1 }]);
     expect(keysOf(weeks).at(-1)).toBe('2026-12-31');
+    expect(weeks[5]).toEqual(Array(7).fill(null));
     weeks.forEach((week) => expect(week).toHaveLength(7));
   });
 
-  test('a month starting on Saturday needs 6 weeks', () => {
-    expect(buildMonthWeeks(2026, 8)).toHaveLength(6);
+  test('every month has 6 weeks, so the calendar keeps the same height', () => {
+    expect(buildMonthWeeks(2026, 8)).toHaveLength(6); // starts on Saturday: needs all 6
+    expect(buildMonthWeeks(2026, 2)).toHaveLength(6); // 28 days starting on Sunday: needs only 4
+    expect(keysOf(buildMonthWeeks(2026, 2))).toHaveLength(28);
   });
 
   test('a month starting on Sunday has no leading blanks', () => {

@@ -21,6 +21,7 @@ export function parseDateKey(key) {
 /**
  * The weeks of a month (month is 1-12), Sunday first. Each week has 7 cells:
  * { key: '2026-12-01', day: 1 } for days of the month, null for blanks before the 1st and after the last day.
+ * Always returns 6 weeks; weeks after the last day are all blanks.
  */
 export function buildMonthWeeks(year, month) {
   const leadingBlanks = new Date(year, month - 1, 1).getDay();
@@ -30,7 +31,9 @@ export function buildMonthWeeks(year, month) {
   for (let day = 1; day <= daysInMonth; day++) {
     cells.push({ key: `${year}-${pad2(month)}-${pad2(day)}`, day });
   }
-  while (cells.length % 7 !== 0) {
+  // Always 6 weeks (the most any month needs), so the calendar is the same height every month
+  // and the month header doesn't jump when navigating.
+  while (cells.length < 6 * 7) {
     cells.push(null);
   }
 
