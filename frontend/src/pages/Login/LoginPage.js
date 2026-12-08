@@ -3,7 +3,7 @@ import { login } from '../../services/authService';
 import './LoginPage.css';
 
 /**
- * Username/password form. Calls onLoginSuccess(username) when the backend accepts the credentials.
+ * Username/password form. Calls onLoginSuccess(me) with the user summary when the backend accepts the credentials.
  */
 function LoginPage({ onLoginSuccess }) {
   const [username, setUsername] = useState('');
@@ -16,8 +16,8 @@ function LoginPage({ onLoginSuccess }) {
     setError('');
     setIsSubmitting(true);
     try {
-      const loggedInUsername = await login(username, password);
-      onLoginSuccess(loggedInUsername);
+      const me = await login(username, password);
+      onLoginSuccess(me);
     } catch (err) {
       setError(err.message);
       setIsSubmitting(false);

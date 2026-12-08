@@ -1,0 +1,144 @@
+.calendar {
+  display: flex;
+  flex-direction: column;
+  color: #1c2733;
+}
+
+.calendar-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 12px;
+}
+
+.calendar-header h2 {
+  margin: 0;
+  font-size: 1.35rem;
+}
+
+.calendar-nav {
+  width: 34px;
+  height: 34px;
+  border: 1px solid #c9ddd1;
+  border-radius: 6px;
+  background: #ffffff;
+  color: #006648;
+  font-size: 1.3rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.calendar-nav:hover {
+  background: #ebf3ee;
+}
+
+.calendar-nav:focus-visible,
+.calendar-day--marked:focus-visible {
+  outline: 2px solid #006648;
+  outline-offset: 2px;
+}
+
+.calendar-grid {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: separate;
+  border-spacing: 4px;
+}
+
+.calendar-grid th {
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: #5b6877;
+  padding-bottom: 2px;
+}
+
+.calendar-grid td {
+  padding: 0;
+  height: 72px;
+  vertical-align: top;
+}
+
+.calendar-day {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 100%;
+  box-sizing: border-box;
+  border: 1px solid #e3e8ec;
+  border-radius: 6px;
+  background: #ffffff;
+  padding: 5px 7px;
+  font: inherit;
+  font-size: 0.85rem;
+  color: inherit;
+  text-align: left;
+}
+
+/* Marked days are buttons, which centre their content top-to-bottom by default; this keeps the
+   day number in the top left corner, the same place as in plain days. */
+.calendar-day--marked {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: flex-start;
+  cursor: pointer;
+}
+
+.calendar-day--marked:hover {
+  background: #f5f9f6;
+  border-color: #c9ddd1;
+}
+
+.calendar-day--today {
+  border: 2px solid #006648;
+  background: #ebf3ee;
+  color: #006648;
+  font-weight: 700;
+}
+
+.calendar-day-markers {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 8px;
+  display: flex;
+  justify-content: center;
+  gap: 4px;
+}
+
+.calendar-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+  list-style: none;
+  margin: 10px 0 0;
+  padding: 0 4px;
+  font-size: 0.8rem;
+  color: #5b6877;
+}
+
+.calendar-legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+@media (max-width: 767px) {
+  .calendar-grid {
+    border-spacing: 2px;
+  }
+
+  .calendar-grid td {
+    height: 52px;
+  }
+
+  .calendar-day {
+    padding: 3px 4px;
+    font-size: 0.75rem;
+  }
+
+  .calendar-day-markers {
+    bottom: 5px;
+    gap: 2px;
+  }
+}

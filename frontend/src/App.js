@@ -1,28 +1,59 @@
-import { useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import './App.css';
 import LoginPage from './pages/Login/LoginPage';
-import WelcomePage from './pages/Welcome/WelcomePage';
+import MonthlyCalendarPage, { SKIP_KEY } from './pages/MonthlyCalendar/MonthlyCalendarPage';
+import { getMe, logout } from './services/authService';
 
-// sessionStorage keeps the user logged in across page refreshes, and clears when the browser tab closes.
-const SESSION_KEY = 'budgetUsername';
-
+/**
+ * The backend session decides who is logged in. On load App asks GET /api/me:
+ * me is undefined while waiting (nothing shown), null for the login page, or the user's summary
+ * for the calendar page.
+ */
 function App() {
-  const [username, setUsername] = useState(() => sessionStorage.getItem(SESSION_KEY));
+  const [me, setMe] = useState(undefined);
 
-  function handleLoginSuccess(loggedInUsername) {
-    sessionStorage.setItem(SESSION_KEY, loggedInUsername);
-    setUsername(loggedInUsername);
+  useEffect(() => {
+    getMe()
+      .then(setMe)
+      .catch(() => setMe(null)); // backend unreachable: the login page shows the error on sign-in
+  }, []);
+
+  function handleLoginSuccess(loggedInMe) {
+    sessionStorage.removeItem(SKIP_KEY);
+    setMe(loggedInMe);
   }
 
-  function handleLogout() {
-    sessionStorage.removeItem(SESSION_KEY);
-    setUsername(null);
+  async function handleLogout() {
+    try {
+      await logout();
+    } finally {
+      sessionStorage.removeItem(SKIP_KEY);
+      setMe(null);
+    }
   }
 
-  if (!username) {
+  const handleMeChanged = useCallback(() => {
+    getMe()
+      .then(setMe)
+      .catch(() => {}); // keep showing the last balance; the next call will report any problem
+  }, []);
+
+  const handleSessionExpired = useCallback(() => setMe(null), []);
+
+  if (me === undefined) {
+    return null;
+  }
+  if (me === null) {
     return <LoginPage onLoginSuccess={handleLoginSuccess} />;
   }
-  return <WelcomePage username={username} onLogout={handleLogout} />;
+  return (
+    <MonthlyCalendarPage
+      me={me}
+      onLogout={handleLogout}
+      onMeChanged={handleMeChanged}
+      onSessionExpired={handleSessionExpired}
+    />
+  );
 }
 
 export default App;

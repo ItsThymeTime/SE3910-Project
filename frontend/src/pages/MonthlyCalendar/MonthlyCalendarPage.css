@@ -1,0 +1,125 @@
+/* Main page layout: calendar across the left two-thirds, welcome panel in the right third
+   (the same split and colours as the login page). */
+
+.calendar-layout {
+  display: grid;
+  grid-template-columns: 2fr 1fr;
+  min-height: 100vh;
+}
+
+/* The calendar is centred top-to-bottom in the window. */
+.calendar-main {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: 32px;
+  box-sizing: border-box;
+  min-width: 0; /* lets the grid column shrink instead of overflowing */
+}
+
+.calendar-error {
+  margin: 0 0 16px;
+  color: #b3261e;
+}
+
+/* The welcome message and balance are centred top-to-bottom in the window;
+   Log out is pinned to the bottom right corner. */
+.calendar-panel {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  /* A very light tint of the logo green, with a thin divider, as on the login page. */
+  background: #ebf3ee;
+  border-left: 1px solid #c9ddd1;
+  padding: 48px 24px;
+  box-sizing: border-box;
+  text-align: center;
+}
+
+.calendar-panel h1 {
+  margin: 0 0 24px;
+  font-size: 1.5rem;
+  color: #1c2733;
+}
+
+.calendar-balance {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.calendar-balance-label {
+  font-size: 0.95rem;
+  color: #5b6877;
+}
+
+.calendar-balance-amount {
+  font-size: 2rem;
+  font-weight: 700;
+  color: #006648;
+}
+
+/* Styled as a link; sits at the bottom right of the panel without moving the centred content. */
+.calendar-logout {
+  position: absolute;
+  right: 24px;
+  bottom: 24px;
+  border: none;
+  background: none;
+  padding: 0;
+  font-size: 0.95rem;
+  color: #006648;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.calendar-logout:focus-visible {
+  outline: 2px solid #006648;
+  outline-offset: 2px;
+}
+
+/* Phones and narrow windows: one column, panel first, with Log out beside the balance. */
+@media (max-width: 767px) {
+  .calendar-layout {
+    grid-template-columns: 1fr;
+    min-height: 0;
+  }
+
+  .calendar-panel {
+    order: -1;
+    border-left: none;
+    border-bottom: 1px solid #c9ddd1;
+    flex-direction: row;
+    flex-wrap: wrap;
+    justify-content: center;
+    align-items: baseline;
+    gap: 8px 16px;
+    padding: 20px 16px;
+  }
+
+  .calendar-panel h1 {
+    flex-basis: 100%;
+    margin: 0;
+    font-size: 1.25rem;
+  }
+
+  .calendar-balance {
+    flex-direction: row;
+    align-items: baseline;
+    gap: 8px;
+  }
+
+  .calendar-balance-amount {
+    font-size: 1.5rem;
+  }
+
+  .calendar-logout {
+    position: static;
+  }
+
+  .calendar-main {
+    padding: 16px 8px;
+  }
+}

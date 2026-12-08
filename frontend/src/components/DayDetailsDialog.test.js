@@ -1,0 +1,71 @@
+import { render, screen, fireEvent, within } from '@testing-library/react';
+import DayDetailsDialog from './DayDetailsDialog';
+
+const adjustments = [
+  { id: 1, date: '2026-12-01', amount: '1500.00', type: 'INCOME', planned: false, description: 'Starting balance' },
+  { id: 2, date: '2026-12-01', amount: '950.00', type: 'EXPENSE', planned: true, description: 'Rent' },
+];
+
+function renderDialog(overrides = {}) {
+  const onClose = jest.fn();
+  render(<DayDetailsDialog dateKey="2026-12-01" adjustments={adjustments} onClose={onClose} {...overrides} />);
+  return onClose;
+}
+
+test('shows the full date as the title', () => {
+  renderDialog();
+
+  expect(screen.getByRole('dialog', { name: 'Tuesday, December 1, 2026' })).toBeInTheDocument();
+});
+
+test('lists each adjustment with marker, description, kind text and signed amount', () => {
+  renderDialog();
+
+  const rows = screen.getAllByRole('listitem');
+  expect(rows).toHaveLength(2);
+
+  expect(within(rows[0]).getByText('Starting balance')).toBeInTheDocument();
+  expect(within(rows[0]).getByText('Income · Unplanned')).toBeInTheDocument();
+  expect(within(rows[0]).getByText('+$1,500.00')).toBeInTheDocument();
+  expect(rows[0].querySelector('.marker--unplanned-income')).not.toBeNull();
+
+  expect(within(rows[1]).getByText('Rent')).toBeInTheDocument();
+  expect(within(rows[1]).getByText('Expense · Planned')).toBeInTheDocument();
+  expect(within(rows[1]).getByText('−$950.00')).toBeInTheDocument();
+  expect(rows[1].querySelector('.marker--planned-expense')).not.toBeNull();
+});
+
+test('uses "Balance change" when description is empty', () => {
+  renderDialog({ adjustments: [{ ...adjustments[0], description: null }] });
+
+  expect(screen.getByText('Balance change')).toBeInTheDocument();
+});
+
+test('closes with the Close button, the × button, Esc, and a backdrop click', () => {
+  const onClose = renderDialog();
+
+  fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Close dialog' }));
+  fireEvent.keyDown(document, { key: 'Escape' });
+  fireEvent.mouseDown(screen.getByTestId('modal-backdrop'));
+  fireEvent.click(screen.getByTestId('modal-backdrop'));
+
+  expect(onClose).toHaveBeenCalledTimes(4);
+});
+
+test('does not close when clicking inside the dialog', () => {
+  const onClose = renderDialog();
+
+  const dialog = screen.getByRole('dialog');
+  fireEvent.mouseDown(dialog);
+  fireEvent.click(dialog);
+  fireEvent.click(screen.getByText('Rent'));
+
+  expect(onClose).not.toHaveBeenCalled();
+});
+
+test('moves focus into the dialog when it opens', () => {
+  renderDialog();
+
+  expect(screen.getByRole('dialog')).toContainElement(document.activeElement);
+});

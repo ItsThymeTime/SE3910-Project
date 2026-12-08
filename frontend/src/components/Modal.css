@@ -1,0 +1,95 @@
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgba(28, 39, 51, 0.45);
+}
+
+.modal {
+  width: 100%;
+  max-width: 400px;
+  max-height: calc(100vh - 32px);
+  overflow-y: auto;
+  box-sizing: border-box;
+  background: #ffffff;
+  border-radius: 8px;
+  padding: 20px 22px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.25);
+  color: #1c2733;
+}
+
+.modal-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.modal-header h2 {
+  margin: 0;
+  font-size: 1.1rem;
+}
+
+.modal-x {
+  border: none;
+  background: none;
+  padding: 0 2px;
+  font-size: 1.4rem;
+  line-height: 1;
+  color: #5b6877;
+  cursor: pointer;
+}
+
+.modal-x:hover {
+  color: #1c2733;
+}
+
+.modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 14px;
+  margin-top: 16px;
+}
+
+.modal-button {
+  font-size: 0.95rem;
+  font-weight: 600;
+  padding: 8px 18px;
+  border: none;
+  border-radius: 4px;
+  background: #006648;
+  color: #ffffff;
+  cursor: pointer;
+}
+
+.modal-button:hover:not(:disabled) {
+  background: #004d36;
+}
+
+.modal-button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.modal-link {
+  border: none;
+  background: none;
+  padding: 0;
+  font-size: 0.95rem;
+  color: #006648;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.modal-x:focus-visible,
+.modal-button:focus-visible,
+.modal-link:focus-visible {
+  outline: 2px solid #006648;
+  outline-offset: 2px;
+}

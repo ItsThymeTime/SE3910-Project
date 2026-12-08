@@ -1,7 +1,7 @@
 target/
 
 ### Local settings (database password) - never commit ###
-config/
+/config/
 !.mvn/wrapper/maven-wrapper.jar
 
 ### IntelliJ IDEA ###
