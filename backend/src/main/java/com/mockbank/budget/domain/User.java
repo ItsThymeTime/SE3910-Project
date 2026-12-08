@@ -21,17 +21,25 @@ public class User {
     @Column(nullable = false, unique = true, length = 50)
     private String username;
 
-    // Stored as plain text, as allowed by the project requirements.
+    // Stored as plain text with a "{noop}" label, as allowed by the project requirements.
     @Column(nullable = false, length = 100)
     private String password;
+
+    @Column(name = "first_name", nullable = false, length = 50)
+    private String firstName;
+
+    @Column(name = "last_name", nullable = false, length = 50)
+    private String lastName;
 
     protected User() {
         // Required by JPA
     }
 
-    public User(String username, String password) {
+    public User(String username, String password, String firstName, String lastName) {
         this.username = username;
         this.password = password;
+        this.firstName = firstName;
+        this.lastName = lastName;
     }
 
     public Long getId() {
@@ -44,5 +52,13 @@ public class User {
 
     public String getPassword() {
         return password;
+    }
+
+    public String getFirstName() {
+        return firstName;
+    }
+
+    public String getLastName() {
+        return lastName;
     }
 }

@@ -1,0 +1,95 @@
+package com.mockbank.budget.domain;
+
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
+import jakarta.persistence.FetchType;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
+import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.ManyToOne;
+import jakarta.persistence.Table;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
+
+import java.math.BigDecimal;
+import java.time.LocalDate;
+
+/**
+ * One income or expense on a given day: one row of the "balance_adjustments" table.
+ * The amount is always positive; the type says whether it adds to or subtracts from the balance.
+ */
+@Entity
+@Table(name = "balance_adjustments")
+public class BalanceAdjustment {
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
+
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "user_id")
+    private User user;
+
+    @Column(name = "adjustment_date", nullable = false)
+    private LocalDate adjustmentDate;
+
+    @Column(nullable = false, precision = 12, scale = 2)
+    private BigDecimal amount;
+
+    // Stored as text ("INCOME"/"EXPENSE"). @JdbcTypeCode keeps Hibernate from expecting a MySQL ENUM column.
+    @Enumerated(EnumType.STRING)
+    @JdbcTypeCode(SqlTypes.VARCHAR)
+    @Column(nullable = false, length = 10)
+    private AdjustmentType type;
+
+    @Column(nullable = false)
+    private boolean planned;
+
+    @Column(length = 100)
+    private String description;
+
+    protected BalanceAdjustment() {
+        // Required by JPA
+    }
+
+    public BalanceAdjustment(User user, LocalDate adjustmentDate, BigDecimal amount,
+                             AdjustmentType type, boolean planned, String description) {
+        this.user = user;
+        this.adjustmentDate = adjustmentDate;
+        this.amount = amount;
+        this.type = type;
+        this.planned = planned;
+        this.description = description;
+    }
+
+    public Long getId() {
+        return id;
+    }
+
+    public User getUser() {
+        return user;
+    }
+
+    public LocalDate getAdjustmentDate() {
+        return adjustmentDate;
+    }
+
+    public BigDecimal getAmount() {
+        return amount;
+    }
+
+    public AdjustmentType getType() {
+        return type;
+    }
+
+    public boolean isPlanned() {
+        return planned;
+    }
+
+    public String getDescription() {
+        return description;
+    }
+}

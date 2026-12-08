@@ -32,7 +32,7 @@ class AuthControllerTest {
     @BeforeEach
     void createTestUser() {
         userRepository.deleteAll();
-        userRepository.save(new User("testuser", "password123"));
+        userRepository.save(new User("testuser", "password123", "Test", "User"));
     }
 
     private String loginJson(String username, String password) {
