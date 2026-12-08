@@ -1,30 +1,25 @@
-// All communication with the backend's login endpoint lives here, so pages never call fetch directly.
+import { apiRequest, ApiError } from './apiClient';
 
-const API_BASE_URL = process.env.REACT_APP_API_URL || 'http://localhost:8080';
+// "Me" = { username, firstName, lastName, balance: "1663.60", hasAdjustments: true }
 
-/**
- * Sends the username and password to the backend.
- * Resolves with the username on success; rejects with an Error whose message can be shown to the user.
- */
-export async function login(username, password) {
-  let response;
+/** Logs in; resolves with the user's summary. Rejects with an ApiError whose message can be shown. */
+export function login(username, password) {
+  return apiRequest('/api/login', { method: 'POST', body: { username, password } });
+}
+
+/** Ends the session on the backend. */
+export async function logout() {
+  await apiRequest('/api/logout', { method: 'POST' });
+}
+
+/** The logged-in user's summary, or null when nobody is logged in. */
+export async function getMe() {
   try {
-    response = await fetch(`${API_BASE_URL}/api/login`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ username, password }),
-    });
-  } catch {
-    throw new Error('Could not reach the server. Is the backend running?');
+    return await apiRequest('/api/me');
+  } catch (err) {
+    if (err instanceof ApiError && err.status === 401) {
+      return null;
+    }
+    throw err;
   }
-
-  if (response.status === 401) {
-    throw new Error('Invalid username or password');
-  }
-  if (!response.ok) {
-    throw new Error(`Login failed (error ${response.status})`);
-  }
-
-  const data = await response.json();
-  return data.username;
 }
