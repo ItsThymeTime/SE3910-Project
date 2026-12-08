@@ -1,0 +1,42 @@
+/* Login layout: image across the left two-thirds, form in the right third. */
+
+.login-layout {
+  display: grid;
+  grid-template-columns: 2fr 1fr;
+  min-height: 100vh;
+}
+
+.login-image {
+  background-color: #1f5f8b; /* placeholder colour, shown until a real image is added */
+  background-size: cover;
+  background-position: center;
+  /* To use a real image: put it in src/assets/ and uncomment the next line with its file name. */
+  /* background-image: url('../../assets/login-image.jpg'); */
+}
+
+.login-panel {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #ffffff;
+  padding: 32px 24px;
+  box-sizing: border-box;
+}
+
+/* The form keeps the shared .card field styles, but sits directly on the white panel. */
+.login-panel .card {
+  border: none;
+  border-radius: 0;
+  padding: 0;
+}
+
+/* Phones and narrow windows: hide the image and let the form use the full width. */
+@media (max-width: 767px) {
+  .login-layout {
+    grid-template-columns: 1fr;
+  }
+
+  .login-image {
+    display: none;
+  }
+}
