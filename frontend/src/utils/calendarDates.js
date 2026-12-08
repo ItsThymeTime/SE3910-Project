@@ -1,0 +1,110 @@
+// Small, pure helpers for the calendar: dates, money and the starting-balance input.
+//
+// Dates are passed around as "YYYY-MM-DD" keys (the same format the API uses) and always read as
+// LOCAL dates. Never use new Date('2026-12-01'): JavaScript reads that as midnight UTC, which is
+// still November 30 in US time zones.
+
+/** Marker kinds in legend order: filled = planned, ring = unplanned; green = income, red = expense. */
+export const MARKER_KINDS = ['planned-income', 'unplanned-income', 'planned-expense', 'unplanned-expense'];
+
+const pad2 = (n) => String(n).padStart(2, '0');
+
+export function toDateKey(date) {
+  return `${date.getFullYear()}-${pad2(date.getMonth() + 1)}-${pad2(date.getDate())}`;
+}
+
+export function parseDateKey(key) {
+  const [year, month, day] = key.split('-').map(Number);
+  return new Date(year, month - 1, day);
+}
+
+/**
+ * The weeks of a month (month is 1-12), Sunday first. Each week has 7 cells:
+ * { key: '2026-12-01', day: 1 } for days of the month, null for blanks before the 1st and after the last day.
+ */
+export function buildMonthWeeks(year, month) {
+  const leadingBlanks = new Date(year, month - 1, 1).getDay();
+  const daysInMonth = new Date(year, month, 0).getDate();
+
+  const cells = Array(leadingBlanks).fill(null);
+  for (let day = 1; day <= daysInMonth; day++) {
+    cells.push({ key: `${year}-${pad2(month)}-${pad2(day)}`, day });
+  }
+  while (cells.length % 7 !== 0) {
+    cells.push(null);
+  }
+
+  const weeks = [];
+  for (let i = 0; i < cells.length; i += 7) {
+    weeks.push(cells.slice(i, i + 7));
+  }
+  return weeks;
+}
+
+export function monthLabel(year, month) {
+  return new Date(year, month - 1, 1).toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+}
+
+export function formatLongDate(key) {
+  return parseDateKey(key).toLocaleDateString('en-US', {
+    weekday: 'long',
+    month: 'long',
+    day: 'numeric',
+    year: 'numeric',
+  });
+}
+
+const money = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' });
+
+/** "1663.6" -> "$1,663.60", "-86.40" -> "-$86.40" */
+export function formatMoney(amount) {
+  return money.format(Number(amount));
+}
+
+export function markerKind(adjustment) {
+  return `${adjustment.planned ? 'planned' : 'unplanned'}-${adjustment.type === 'INCOME' ? 'income' : 'expense'}`;
+}
+
+/** The distinct marker kinds present in a day's adjustments, in legend order (at most 4). */
+export function markerKinds(adjustments) {
+  const present = new Set(adjustments.map(markerKind));
+  return MARKER_KINDS.filter((kind) => present.has(kind));
+}
+
+/** { '2026-12-01': [adjustment, ...], ... } */
+export function groupByDate(adjustments) {
+  const groups = {};
+  adjustments.forEach((adjustment) => {
+    (groups[adjustment.date] ??= []).push(adjustment);
+  });
+  return groups;
+}
+
+/**
+ * Reads what the user typed as a starting balance. Accepts commas and one leading "$".
+ * Returns { value: '1500.00' } or { error: 'message to show' }.
+ */
+export function parseAmountInput(text) {
+  let cleaned = text.trim();
+  if (cleaned === '') {
+    return { error: 'Enter an amount' };
+  }
+  if (cleaned.startsWith('$')) {
+    cleaned = cleaned.slice(1);
+  }
+  cleaned = cleaned.replace(/,/g, '');
+
+  const match = /^(\d+)(?:\.(\d+))?$/.exec(cleaned);
+  if (!match) {
+    return { error: 'Enter a number, like 1500 or 1500.00' };
+  }
+  const [, whole, fraction = ''] = match;
+  if (fraction.length > 2) {
+    return { error: 'Use at most 2 decimal places' };
+  }
+  if (/^0+$/.test(whole) && /^0*$/.test(fraction)) {
+    return { error: 'Starting balance must be more than $0.00' };
+  }
+  const normalizedWhole = whole.replace(/^0+(?=\d)/, '');
+  return { value: `${normalizedWhole}.${fraction.padEnd(2, '0')}` };
+}

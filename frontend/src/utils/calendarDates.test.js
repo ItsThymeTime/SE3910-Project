@@ -1,0 +1,117 @@
+import {
+  buildMonthWeeks,
+  formatLongDate,
+  formatMoney,
+  groupByDate,
+  markerKind,
+  markerKinds,
+  MARKER_KINDS,
+  monthLabel,
+  parseAmountInput,
+  parseDateKey,
+  toDateKey,
+} from './calendarDates';
+
+const keysOf = (weeks) => weeks.flat().filter(Boolean).map((cell) => cell.key);
+
+describe('buildMonthWeeks', () => {
+  test('December 2026 starts on Tuesday and has 5 weeks', () => {
+    const weeks = buildMonthWeeks(2026, 12);
+
+    expect(weeks).toHaveLength(5);
+    expect(weeks[0].slice(0, 3)).toEqual([null, null, { key: '2026-12-01', day: 1 }]);
+    expect(keysOf(weeks).at(-1)).toBe('2026-12-31');
+    weeks.forEach((week) => expect(week).toHaveLength(7));
+  });
+
+  test('a month starting on Saturday needs 6 weeks', () => {
+    expect(buildMonthWeeks(2026, 8)).toHaveLength(6);
+  });
+
+  test('a month starting on Sunday has no leading blanks', () => {
+    expect(buildMonthWeeks(2026, 11)[0][0]).toEqual({ key: '2026-11-01', day: 1 });
+  });
+
+  test('February in a leap year includes the 29th', () => {
+    expect(keysOf(buildMonthWeeks(2028, 2))).toContain('2028-02-29');
+    expect(keysOf(buildMonthWeeks(2027, 2))).not.toContain('2027-02-29');
+  });
+});
+
+describe('date keys', () => {
+  test('parseDateKey reads the key as a local date, not UTC', () => {
+    const date = parseDateKey('2026-12-01');
+    expect(date.getFullYear()).toBe(2026);
+    expect(date.getMonth()).toBe(11);
+    expect(date.getDate()).toBe(1);
+  });
+
+  test('toDateKey pads month and day', () => {
+    expect(toDateKey(new Date(2026, 0, 5))).toBe('2026-01-05');
+  });
+
+  test('formatLongDate shows the same calendar day as the key', () => {
+    expect(formatLongDate('2026-12-01')).toBe('Tuesday, December 1, 2026');
+  });
+
+  test('monthLabel', () => {
+    expect(monthLabel(2026, 12)).toBe('December 2026');
+  });
+});
+
+describe('formatMoney', () => {
+  test.each([
+    ['1663.6', '$1,663.60'],
+    ['-86.40', '-$86.40'],
+    ['0.00', '$0.00'],
+  ])('%s -> %s', (input, expected) => {
+    expect(formatMoney(input)).toBe(expected);
+  });
+});
+
+describe('markers', () => {
+  const adj = (type, planned) => ({ type, planned });
+
+  test('markerKind names the four kinds', () => {
+    expect(markerKind(adj('INCOME', true))).toBe('planned-income');
+    expect(markerKind(adj('INCOME', false))).toBe('unplanned-income');
+    expect(markerKind(adj('EXPENSE', true))).toBe('planned-expense');
+    expect(markerKind(adj('EXPENSE', false))).toBe('unplanned-expense');
+  });
+
+  test('markerKinds lists each kind once, in legend order', () => {
+    expect(markerKinds([adj('EXPENSE', true), adj('INCOME', false), adj('EXPENSE', true)]))
+      .toEqual(['unplanned-income', 'planned-expense']);
+    expect(MARKER_KINDS).toEqual(['planned-income', 'unplanned-income', 'planned-expense', 'unplanned-expense']);
+  });
+
+  test('groupByDate groups adjustments by their date key', () => {
+    const a = { id: 1, date: '2026-12-01' };
+    const b = { id: 2, date: '2026-12-01' };
+    const c = { id: 3, date: '2026-12-05' };
+    expect(groupByDate([a, b, c])).toEqual({ '2026-12-01': [a, b], '2026-12-05': [c] });
+  });
+});
+
+describe('parseAmountInput', () => {
+  test.each([
+    ['1,500', '1500.00'],
+    ['$1500.5', '1500.50'],
+    [' 20 ', '20.00'],
+    ['0.01', '0.01'],
+  ])('accepts %p as %p', (input, value) => {
+    expect(parseAmountInput(input)).toEqual({ value });
+  });
+
+  test.each([
+    ['', 'Enter an amount'],
+    ['   ', 'Enter an amount'],
+    ['abc', 'Enter a number, like 1500 or 1500.00'],
+    ['-5', 'Enter a number, like 1500 or 1500.00'],
+    ['1500.555', 'Use at most 2 decimal places'],
+    ['0', 'Starting balance must be more than $0.00'],
+    ['0.00', 'Starting balance must be more than $0.00'],
+  ])('rejects %p with %p', (input, error) => {
+    expect(parseAmountInput(input)).toEqual({ error });
+  });
+});
