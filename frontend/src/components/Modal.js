@@ -6,7 +6,8 @@ const FOCUSABLE = 'button, [href], input, select, textarea, [tabindex]:not([tabi
 /**
  * Shared pop-up shell: dims the page and shows a centred box.
  * Closes (calls onClose) with the × button, the Esc key, or a click on the dimmed area outside the box.
- * Focus moves into the box when it opens and returns to where it was when it closes.
+ * Focus moves into the box when it opens (to an element marked data-autofocus, if any) and returns
+ * to where it was when it closes.
  */
 function Modal({ title, onClose, children }) {
   const titleId = useId();
@@ -21,7 +22,9 @@ function Modal({ title, onClose, children }) {
 
   useEffect(() => {
     const previouslyFocused = document.activeElement;
-    boxRef.current?.querySelector(FOCUSABLE)?.focus();
+    // A field marked data-autofocus wins (e.g. the amount input); otherwise the first focusable element.
+    const box = boxRef.current;
+    (box?.querySelector('[data-autofocus]') ?? box?.querySelector(FOCUSABLE))?.focus();
 
     function handleKeyDown(event) {
       if (event.key === 'Escape') {
