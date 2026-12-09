@@ -51,3 +51,13 @@
   color: #5b6877;
   font-size: 0.95rem;
 }
+
+/* "Delete entry" sits on the left of the button row; the other buttons stay on the right. */
+.modal-link.day-details-delete {
+  margin-right: auto;
+  color: #c0392b;
+}
+
+.modal-link.day-details-delete:focus-visible {
+  outline-color: #c0392b;
+}

@@ -17,6 +17,11 @@ export function addAdjustment(entry) {
   return apiRequest('/api/adjustments', { method: 'POST', body: entry });
 }
 
+/** Permanently deletes one of the user's own adjustments. Resolves with null (the server answers 204). */
+export function deleteAdjustment(id) {
+  return apiRequest(`/api/adjustments/${id}`, { method: 'DELETE' });
+}
+
 /** Saves the starting balance (a string like "1500.00") as an unplanned income dated today. */
 export function saveStartingBalance(amount) {
   return apiRequest('/api/adjustments/starting-balance', { method: 'POST', body: { amount } });

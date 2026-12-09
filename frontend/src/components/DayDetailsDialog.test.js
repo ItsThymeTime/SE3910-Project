@@ -9,7 +9,7 @@ const adjustments = [
 function renderDialog(overrides = {}) {
   const onClose = jest.fn();
   render(
-    <DayDetailsDialog dateKey="2026-12-01" adjustments={adjustments} onClose={onClose} onAdd={jest.fn()} {...overrides} />
+    <DayDetailsDialog dateKey="2026-12-01" adjustments={adjustments} onClose={onClose} onAdd={jest.fn()} onDelete={jest.fn()} {...overrides} />
   );
   return onClose;
 }
@@ -86,4 +86,21 @@ test('moves focus into the dialog when it opens', () => {
   renderDialog();
 
   expect(screen.getByRole('dialog')).toContainElement(document.activeElement);
+});
+
+test('a day with entries offers Delete entry first in the button row, and it calls onDelete', () => {
+  const onDelete = jest.fn();
+  renderDialog({ onDelete });
+
+  const names = within(screen.getByRole('dialog')).getAllByRole('button').map((button) => button.textContent === '×' ? button.getAttribute('aria-label') : button.textContent);
+  expect(names).toEqual(['Close dialog', 'Delete entry', 'Add income/expense', 'Close']);
+
+  fireEvent.click(screen.getByRole('button', { name: 'Delete entry' }));
+  expect(onDelete).toHaveBeenCalledTimes(1);
+});
+
+test('an empty day has no Delete entry button', () => {
+  renderDialog({ adjustments: [] });
+
+  expect(screen.queryByRole('button', { name: 'Delete entry' })).toBeNull();
 });

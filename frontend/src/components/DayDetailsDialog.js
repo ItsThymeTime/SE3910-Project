@@ -8,9 +8,10 @@ const MINUS = '−';
 /**
  * One day's balance changes: marker, description, "Income · Unplanned", and the amount in
  * green (+) or red (−). An empty day says so. "Add income/expense" calls onAdd (the page then
- * opens the add pop-up with this day's date).
+ * opens the add pop-up with this day's date). Only a day with entries shows "Delete entry", on the
+ * left of the button row; it calls onDelete (the page then opens the delete pop-up for this day).
  */
-function DayDetailsDialog({ dateKey, adjustments, onClose, onAdd }) {
+function DayDetailsDialog({ dateKey, adjustments, onClose, onAdd, onDelete }) {
   return (
     <Modal title={formatLongDate(dateKey)} onClose={onClose}>
       {adjustments.length === 0 ? (
@@ -38,6 +39,11 @@ function DayDetailsDialog({ dateKey, adjustments, onClose, onAdd }) {
         </ul>
       )}
       <div className="modal-actions">
+        {adjustments.length > 0 && (
+          <button type="button" className="modal-link day-details-delete" onClick={onDelete}>
+            Delete entry
+          </button>
+        )}
         <button type="button" className="modal-link" onClick={onAdd}>
           Add income/expense
         </button>
