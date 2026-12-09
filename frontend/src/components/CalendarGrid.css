@@ -33,7 +33,7 @@
 }
 
 .calendar-nav:focus-visible,
-.calendar-day--marked:focus-visible {
+.calendar-day--button:focus-visible {
   outline: 2px solid #006648;
   outline-offset: 2px;
 }
@@ -74,9 +74,9 @@
   text-align: left;
 }
 
-/* Marked days are buttons, which centre their content top-to-bottom by default; this keeps the
-   day number in the top left corner, the same place as in plain days. */
-.calendar-day--marked {
+/* Days are buttons, which centre their content top-to-bottom by default; this keeps the
+   day number in the top left corner. */
+.calendar-day--button {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
@@ -84,9 +84,15 @@
   cursor: pointer;
 }
 
-.calendar-day--marked:hover {
+.calendar-day--button:hover {
   background: #f5f9f6;
   border-color: #c9ddd1;
+}
+
+/* Today keeps its green outline while hovered. */
+.calendar-day--today.calendar-day--button:hover {
+  background: #e0ede5;
+  border-color: #006648;
 }
 
 .calendar-day--today {

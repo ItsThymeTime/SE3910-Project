@@ -59,10 +59,18 @@ test('marked days are buttons that call onSelectDay', () => {
   expect(props.onSelectDay).toHaveBeenCalledWith('2026-12-01');
 });
 
-test('unmarked days are not buttons', () => {
+test('unmarked days are buttons too, named "no balance changes"', () => {
+  const { props } = renderGrid();
+
+  fireEvent.click(screen.getByRole('button', { name: 'December 2, no balance changes' }));
+
+  expect(props.onSelectDay).toHaveBeenCalledWith('2026-12-02');
+});
+
+test('only the days of the month are buttons', () => {
   renderGrid();
 
-  expect(screen.queryByRole('button', { name: /^December 2/ })).not.toBeInTheDocument();
+  expect(screen.getAllByRole('button', { name: /balance change/ })).toHaveLength(31);
 });
 
 test('month arrows call onPrevMonth / onNextMonth', () => {

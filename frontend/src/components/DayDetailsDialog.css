@@ -45,3 +45,9 @@
 .day-details-amount.is-expense {
   color: #c0392b;
 }
+
+.day-details-empty {
+  margin: 4px 0 0;
+  color: #5b6877;
+  font-size: 0.95rem;
+}
