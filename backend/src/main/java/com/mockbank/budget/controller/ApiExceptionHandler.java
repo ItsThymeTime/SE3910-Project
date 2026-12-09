@@ -1,5 +1,6 @@
 package com.mockbank.budget.controller;
 
+import com.fasterxml.jackson.databind.JsonMappingException;
 import com.mockbank.budget.service.StartingBalanceAlreadySetException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.converter.HttpMessageNotReadableException;
@@ -34,9 +35,24 @@ public class ApiExceptionHandler {
         return new ErrorResponse("month must look like 2026-12");
     }
 
+    /**
+     * A body that isn't valid JSON, or a field whose value can't be read (e.g. "amount": "abc",
+     * "type": "SAVINGS", "date": "2026-13-45"). The message names the field's problem.
+     */
     @ExceptionHandler(HttpMessageNotReadableException.class)
     @ResponseStatus(HttpStatus.BAD_REQUEST)
     public ErrorResponse unreadableBody(HttpMessageNotReadableException e) {
-        return new ErrorResponse("Amount must be a number");
+        String field = "";
+        if (e.getCause() instanceof JsonMappingException mapping && !mapping.getPath().isEmpty()) {
+            String name = mapping.getPath().get(mapping.getPath().size() - 1).getFieldName();
+            field = name == null ? "" : name;
+        }
+        return new ErrorResponse(switch (field) {
+            case "amount" -> "Amount must be a number";
+            case "date" -> "Enter a date";
+            case "type" -> "Choose Income or Expense";
+            case "planned" -> "Choose Planned or Unplanned";
+            default -> "Request body is not valid";
+        });
     }
 }

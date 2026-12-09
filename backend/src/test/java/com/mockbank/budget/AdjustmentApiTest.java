@@ -8,6 +8,7 @@ import com.mockbank.budget.repository.UserRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
@@ -24,6 +25,7 @@ import java.time.LocalDate;
 import static com.mockbank.budget.TestData.login;
 import static com.mockbank.budget.domain.AdjustmentType.EXPENSE;
 import static com.mockbank.budget.domain.AdjustmentType.INCOME;
+import static org.hamcrest.Matchers.nullValue;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -160,6 +162,113 @@ class AdjustmentApiTest {
         mvc.perform(post("/api/adjustments/starting-balance").session(testSession)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"amount\":\"1500.00\"}"))
+                .andExpect(status().isForbidden());
+    }
+
+    // ----- POST /api/adjustments: add an income or expense -----
+
+    private ResultActions postAdjustment(MockHttpSession session, String json) throws Exception {
+        return mvc.perform(post("/api/adjustments").with(csrf()).session(session)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(json));
+    }
+
+    @Test
+    void addAdjustmentSavesForTheSessionUser() throws Exception {
+        postAdjustment(testSession, "{\"date\":\"2026-12-05\",\"amount\":\"950\",\"type\":\"EXPENSE\",\"planned\":true,"
+                        + "\"description\":\"  Rent  \",\"username\":\"demouser\",\"userId\":1}")
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.id").exists())
+                .andExpect(jsonPath("$.date").value("2026-12-05"))
+                .andExpect(jsonPath("$.amount").value("950.00"))
+                .andExpect(jsonPath("$.type").value("EXPENSE"))
+                .andExpect(jsonPath("$.planned").value(true))
+                .andExpect(jsonPath("$.description").value("Rent"));
+        mvc.perform(get("/api/adjustments").param("month", "2026-12").session(testSession))
+                .andExpect(jsonPath("$.length()").value(1));
+        mvc.perform(get("/api/adjustments").param("month", "2026-12").session(demoSession))
+                .andExpect(jsonPath("$.length()").value(2)); // demouser untouched
+    }
+
+    @Test
+    void blankDescriptionIsStoredAsNull() throws Exception {
+        postAdjustment(testSession, "{\"date\":\"2026-12-05\",\"amount\":\"5\",\"type\":\"INCOME\",\"planned\":false,\"description\":\"   \"}")
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.description").value(nullValue()));
+    }
+
+    @Test
+    void descriptionOfExactly100CharactersIsAccepted() throws Exception {
+        postAdjustment(testSession, "{\"date\":\"2026-12-05\",\"amount\":\"5\",\"type\":\"INCOME\",\"planned\":false,"
+                        + "\"description\":\" " + "a".repeat(100) + " \"}")
+                .andExpect(status().isCreated());
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+        "{\"date\":\"2026-12-05\",\"type\":\"INCOME\",\"planned\":true}|Amount must be more than $0.00",
+        "{\"date\":\"2026-12-05\",\"amount\":\"0\",\"type\":\"INCOME\",\"planned\":true}|Amount must be more than $0.00",
+        "{\"date\":\"2026-12-05\",\"amount\":\"-5\",\"type\":\"INCOME\",\"planned\":true}|Amount must be more than $0.00",
+        "{\"date\":\"2026-12-05\",\"amount\":\"1.234\",\"type\":\"INCOME\",\"planned\":true}|Use at most 2 decimal places",
+        "{\"date\":\"2026-12-05\",\"amount\":\"10000000000.00\",\"type\":\"INCOME\",\"planned\":true}|Amount is too large",
+        "{\"amount\":\"5\",\"type\":\"INCOME\",\"planned\":true}|Enter a date",
+        "{\"date\":\"1999-12-31\",\"amount\":\"5\",\"type\":\"INCOME\",\"planned\":true}|Enter a date between 2000 and 2100",
+        "{\"date\":\"2101-01-01\",\"amount\":\"5\",\"type\":\"INCOME\",\"planned\":true}|Enter a date between 2000 and 2100",
+        "{\"date\":\"2026-12-05\",\"amount\":\"5\",\"planned\":true}|Choose Income or Expense",
+        "{\"date\":\"2026-12-05\",\"amount\":\"5\",\"type\":\"INCOME\"}|Choose Planned or Unplanned",
+    })
+    void rejectsBadEntries(String json, String message) throws Exception {
+        postAdjustment(testSession, json)
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value(message));
+    }
+
+    @Test
+    void rejectsDescriptionOver100Characters() throws Exception {
+        postAdjustment(testSession, "{\"date\":\"2026-12-05\",\"amount\":\"5\",\"type\":\"INCOME\",\"planned\":true,"
+                        + "\"description\":\"" + "a".repeat(101) + "\"}")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("Description can be at most 100 characters"));
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+        "{\"date\":\"2026-13-45\",\"amount\":\"5\",\"type\":\"INCOME\",\"planned\":true}|Enter a date",
+        "{\"date\":\"2026-12-05\",\"amount\":\"5\",\"type\":\"SAVINGS\",\"planned\":true}|Choose Income or Expense",
+        "{\"date\":\"2026-12-05\",\"amount\":\"5\",\"type\":\"INCOME\",\"planned\":\"maybe\"}|Choose Planned or Unplanned",
+        "{\"date\":\"2026-12-05\",\"amount\":\"abc\",\"type\":\"INCOME\",\"planned\":true}|Amount must be a number",
+        "not json|Request body is not valid",
+    })
+    void unreadableFieldsGetTheirOwnMessage(String body, String message) throws Exception {
+        postAdjustment(testSession, body)
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value(message));
+    }
+
+    @Test
+    void futureEntryDoesNotChangeBalanceButTodaysDoes() throws Exception {
+        postAdjustment(testSession, "{\"date\":\"2026-12-09\",\"amount\":\"100\",\"type\":\"INCOME\",\"planned\":true}")
+                .andExpect(status().isCreated());
+        mvc.perform(get("/api/me").session(testSession))
+                .andExpect(jsonPath("$.balance").value("0.00"))
+                .andExpect(jsonPath("$.hasAdjustments").value(true));
+        postAdjustment(testSession, "{\"date\":\"2026-12-08\",\"amount\":\"40\",\"type\":\"EXPENSE\",\"planned\":false}")
+                .andExpect(status().isCreated());
+        mvc.perform(get("/api/me").session(testSession))
+                .andExpect(jsonPath("$.balance").value("-40.00"));
+    }
+
+    @Test
+    void addAdjustmentWithoutSessionIs401() throws Exception {
+        mvc.perform(post("/api/adjustments").with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"date\":\"2026-12-05\",\"amount\":\"5\",\"type\":\"INCOME\",\"planned\":true}"))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void addAdjustmentWithoutCsrfIs403() throws Exception {
+        mvc.perform(post("/api/adjustments").session(testSession).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"date\":\"2026-12-05\",\"amount\":\"5\",\"type\":\"INCOME\",\"planned\":true}"))
                 .andExpect(status().isForbidden());
     }
 }

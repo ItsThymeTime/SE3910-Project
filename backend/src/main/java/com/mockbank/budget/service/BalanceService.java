@@ -22,6 +22,9 @@ import java.util.List;
 public class BalanceService {
 
     private static final BigDecimal MAX_AMOUNT = new BigDecimal("9999999999.99"); // fits DECIMAL(12,2)
+    private static final LocalDate MIN_DATE = LocalDate.of(2000, 1, 1);
+    private static final LocalDate MAX_DATE = LocalDate.of(2100, 12, 31);
+    private static final int MAX_DESCRIPTION_LENGTH = 100; // the description column is VARCHAR(100)
 
     private final BalanceAdjustmentRepository adjustments;
     private final Clock clock;
@@ -51,8 +54,51 @@ public class BalanceService {
      */
     @Transactional
     public BalanceAdjustment addStartingBalance(User user, BigDecimal amount) {
+        checkAmount(amount, "Starting balance must be more than $0.00");
+        if (hasAdjustments(user.getId())) {
+            throw new StartingBalanceAlreadySetException("Starting balance has already been set");
+        }
+        return adjustments.save(new BalanceAdjustment(
+                user, today(), amount.setScale(2, RoundingMode.UNNECESSARY),
+                AdjustmentType.INCOME, false, "Starting balance"));
+    }
+
+    /**
+     * Records one income or expense for the user. Every value is checked here, so nothing invalid
+     * can be saved even by a request that didn't come from the app's screens.
+     * A future date is allowed; it counts toward the balance from that date onward.
+     */
+    @Transactional
+    public BalanceAdjustment addAdjustment(User user, LocalDate date, BigDecimal amount, AdjustmentType type,
+                                           Boolean planned, String description) {
+        checkAmount(amount, "Amount must be more than $0.00");
+        if (date == null) {
+            throw new IllegalArgumentException("Enter a date");
+        }
+        if (date.isBefore(MIN_DATE) || date.isAfter(MAX_DATE)) {
+            throw new IllegalArgumentException("Enter a date between 2000 and 2100");
+        }
+        if (type == null) {
+            throw new IllegalArgumentException("Choose Income or Expense");
+        }
+        if (planned == null) {
+            throw new IllegalArgumentException("Choose Planned or Unplanned");
+        }
+        String cleanDescription = description == null ? null : description.strip();
+        if (cleanDescription != null && cleanDescription.isEmpty()) {
+            cleanDescription = null;
+        }
+        if (cleanDescription != null && cleanDescription.length() > MAX_DESCRIPTION_LENGTH) {
+            throw new IllegalArgumentException("Description can be at most 100 characters");
+        }
+        return adjustments.save(new BalanceAdjustment(
+                user, date, amount.setScale(2, RoundingMode.UNNECESSARY), type, planned, cleanDescription));
+    }
+
+    /** More than $0.00, at most 2 decimal places, and small enough for DECIMAL(12,2). */
+    private void checkAmount(BigDecimal amount, String notPositiveMessage) {
         if (amount == null || amount.signum() <= 0) {
-            throw new IllegalArgumentException("Starting balance must be more than $0.00");
+            throw new IllegalArgumentException(notPositiveMessage);
         }
         if (amount.stripTrailingZeros().scale() > 2) {
             throw new IllegalArgumentException("Use at most 2 decimal places");
@@ -60,12 +106,6 @@ public class BalanceService {
         if (amount.compareTo(MAX_AMOUNT) > 0) {
             throw new IllegalArgumentException("Amount is too large");
         }
-        if (hasAdjustments(user.getId())) {
-            throw new StartingBalanceAlreadySetException("Starting balance has already been set");
-        }
-        return adjustments.save(new BalanceAdjustment(
-                user, today(), amount.setScale(2, RoundingMode.UNNECESSARY),
-                AdjustmentType.INCOME, false, "Starting balance"));
     }
 
     private LocalDate today() {
