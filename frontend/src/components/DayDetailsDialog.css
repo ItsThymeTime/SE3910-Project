@@ -52,6 +52,16 @@
   font-size: 0.95rem;
 }
 
+/* On narrow screens the row wraps between buttons instead of breaking a label over two lines. */
+.modal-actions.day-details-actions {
+  flex-wrap: wrap;
+  row-gap: 10px;
+}
+
+.day-details-actions .modal-link {
+  white-space: nowrap;
+}
+
 /* "Delete entry" sits on the left of the button row; the other buttons stay on the right. */
 .modal-link.day-details-delete {
   margin-right: auto;

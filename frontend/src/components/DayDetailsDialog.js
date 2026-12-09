@@ -38,7 +38,7 @@ function DayDetailsDialog({ dateKey, adjustments, onClose, onAdd, onDelete }) {
           })}
         </ul>
       )}
-      <div className="modal-actions">
+      <div className="modal-actions day-details-actions">
         {adjustments.length > 0 && (
           <button type="button" className="modal-link day-details-delete" onClick={onDelete}>
             Delete entry
