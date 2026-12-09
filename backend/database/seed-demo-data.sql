@@ -1,5 +1,6 @@
 -- Adds "demouser" (password: password123) with sample balance adjustments in the CURRENT month,
--- so the calendar always has something to show. Run after setup.sql or the migration:
+-- so the calendar always has something to show. Run after setup.sql, or, on a database from before, after
+-- running every script in migrations/ (003 included: the goal needs its start_day_total column):
 --   PowerShell:      Get-Content database\seed-demo-data.sql -Raw | mysql -u root -p
 --   cmd / Git Bash:  mysql -u root -p < database/seed-demo-data.sql
 -- It also gives demouser a savings goal of $300.00 a month for 12 months, starting the 1st of this month,

@@ -5,6 +5,7 @@
 -- Run ONCE, from the backend folder:
 --   PowerShell:      Get-Content database\migrations\003-savings-goal-first-day.sql -Raw | mysql -u root -p
 --   cmd / Git Bash:  mysql -u root -p < database/migrations/003-savings-goal-first-day.sql
+-- Then, optionally, re-run seed-demo-data.sql to give "demouser" a sample goal.
 
 USE budget_app;
 

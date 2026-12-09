@@ -194,7 +194,7 @@ Under "Add income/expense", above Log out:
 
 - `setup.sql`: add the `savings_goals` table.
 - `migrations/002-savings-goals.sql`: creates the table on an existing database. It has a header comment with run instructions, as in `001`.
-- `seed-demo-data.sql`: if demouser has **no goal running today** (no row, or only ended or stopped ones), give them $300.00 a month for 12 months, starting the 1st of the current month. The panel then shows a normal-month target from the start.
+- `seed-demo-data.sql`: if demouser has **no goal running today** (no row, or only ended or stopped ones), give them $300.00 a month for 12 months, starting the 1st of the current month. ~~The panel then shows a normal-month target from the start.~~ Since `2026-12-09-savings-goal-first-day-design.md`, the seeded month uses the first-month rule: the goal freezes demouser's entries on the 1st ($550.00 with the sample entries), so target = 550 + 300 × (d − 1) / D. Later months use the normal-month rule.
 
 ## Testing (what must be proven)
 
