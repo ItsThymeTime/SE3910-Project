@@ -2,7 +2,8 @@
 -- so the calendar always has something to show. Run after setup.sql or the migration:
 --   PowerShell:      Get-Content database\seed-demo-data.sql -Raw | mysql -u root -p
 --   cmd / Git Bash:  mysql -u root -p < database/seed-demo-data.sql
--- It also gives demouser a savings goal of $300.00 a month for 12 months, starting the 1st of this month.
+-- It also gives demouser a savings goal of $300.00 a month for 12 months, starting the 1st of this month,
+-- with demouser's entries on the 1st frozen as the goal's first day (start_day_total).
 -- Safe to re-run: the sample rows are only added if demouser has no adjustments yet, and the goal only if
 -- demouser has no goal running today.
 
@@ -29,8 +30,13 @@ WHERE u.username = 'demouser'
   AND NOT EXISTS (SELECT 1 FROM balance_adjustments b WHERE b.user_id = u.id);
 
 -- The sample goal, unless one is already running today (not stopped, already started, not past its last month).
-INSERT INTO savings_goals (user_id, monthly_amount, start_date, months)
-SELECT u.id, 300.00, DATE_FORMAT(CURDATE(), '%Y-%m-01'), 12
+INSERT INTO savings_goals (user_id, monthly_amount, start_date, start_day_total, months)
+SELECT u.id, 300.00, DATE_FORMAT(CURDATE(), '%Y-%m-01'),
+       COALESCE((SELECT SUM(CASE WHEN b.type = 'INCOME' THEN b.amount ELSE -b.amount END)
+                 FROM balance_adjustments b
+                 WHERE b.user_id = u.id
+                   AND b.adjustment_date = DATE_FORMAT(CURDATE(), '%Y-%m-01')), 0.00),
+       12
 FROM users u
 WHERE u.username = 'demouser'
   AND NOT EXISTS (

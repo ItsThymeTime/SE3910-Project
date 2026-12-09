@@ -97,6 +97,7 @@ Notation: today = *d*th day of a month with *D* days, and *goal* = the monthly a
 - **No goal for today:** no target and no result.
 - **A normal month** (the goal started in an earlier month):
   `target = balanceAsOf(last day of previous month) + goal × d / D`
+- > **Replaced on 2026-12-09** by `2026-12-09-savings-goal-first-day-design.md`: every first month, the 1st included, now uses `balanceAsOf(s − 1) + start_day_total + goal × (d − s) / D`. The rule below is kept for history.
 - **The goal's first month** (it was set this month on day *s*, where *s* > 1). *(My call: a goal set **on the 1st** uses the normal-month rule above. It existed for the whole month, so the README's formula applies exactly.)*
   `target = balanceAsOf(start_date) + goal × (d − s) / D`
   - On the day it's set, the target equals that day's balance, so the user is on target.
@@ -200,7 +201,7 @@ Under "Add income/expense", above Log out:
 **Backend** (MockMvc + H2, fixed today 2026-12-08, December = 31 days):
 - **Normal month:** a goal of $310/month that started in November, and entries totalling $500 before December 1 give `target = 500 + 310 × 8/31 = 580.00`.
 - **README example:** as a service-level test with an explicit date: start 500, goal 300, day 10 of a 30-day month → 600.00.
-- **A goal started on the 1st** uses the normal-month rule: base = the balance before the 1st, so an income dated the 1st counts as saving.
+- ~~**A goal started on the 1st** uses the normal-month rule: base = the balance before the 1st, so an income dated the 1st counts as saving.~~ Replaced by the tests in `2026-12-09-savings-goal-first-day-design.md`.
 - **First month:** a goal set today through `POST` → `ON_TARGET`, with target = today's balance. A goal with `start_date` 2026-12-03 → target = balance at end of Dec 3 + 310 × 5/31.
 - **Status:** actual above target → `UNDER_BUDGET` with a positive difference; below → `OVER_BUDGET`; equal → `ON_TARGET` with "0.00".
 - **Future entries are ignored:** an entry dated tomorrow changes neither actual nor the base.

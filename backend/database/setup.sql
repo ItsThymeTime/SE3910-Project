@@ -40,6 +40,7 @@ CREATE TABLE IF NOT EXISTS savings_goals (
     user_id        BIGINT        NOT NULL,
     monthly_amount DECIMAL(12,2) NOT NULL CHECK (monthly_amount > 0),
     start_date     DATE          NOT NULL,   -- the day the goal was set
+    start_day_total DECIMAL(12,2) NOT NULL,  -- income - expense dated start_date, frozen when the goal was set
     months         INT           NOT NULL CHECK (months BETWEEN 1 AND 120),
     stopped_on     DATE          NULL,       -- the day it was replaced or removed; NULL while it runs its course
     CONSTRAINT fk_goals_user FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE,
