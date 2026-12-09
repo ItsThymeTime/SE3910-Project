@@ -25,8 +25,10 @@ import java.time.LocalDate;
 import static com.mockbank.budget.TestData.login;
 import static com.mockbank.budget.domain.AdjustmentType.EXPENSE;
 import static com.mockbank.budget.domain.AdjustmentType.INCOME;
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.nullValue;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -270,5 +272,83 @@ class AdjustmentApiTest {
         mvc.perform(post("/api/adjustments").session(testSession).contentType(MediaType.APPLICATION_JSON)
                         .content("{\"date\":\"2026-12-05\",\"amount\":\"5\",\"type\":\"INCOME\",\"planned\":true}"))
                 .andExpect(status().isForbidden());
+    }
+
+    // ----- DELETE /api/adjustments/{id}: delete one of your own entries -----
+
+    private ResultActions deleteAdjustment(MockHttpSession session, String id) throws Exception {
+        return mvc.perform(delete("/api/adjustments/" + id).with(csrf()).session(session));
+    }
+
+    private String idOf(String description) {
+        return adjustments.findAll().stream()
+                .filter(a -> description.equals(a.getDescription()))
+                .findFirst()
+                .orElseThrow()
+                .getId()
+                .toString();
+    }
+
+    @Test
+    void deleteOwnEntryRemovesItAndUpdatesBalance() throws Exception {
+        deleteAdjustment(demoSession, idOf("Rent")).andExpect(status().isNoContent());
+        mvc.perform(get("/api/adjustments").param("month", "2026-12").session(demoSession))
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].description").value("Starting balance"));
+        mvc.perform(get("/api/me").session(demoSession)).andExpect(jsonPath("$.balance").value("1505.00"));
+    }
+
+    @Test
+    void deleteFutureEntryLeavesBalance() throws Exception {
+        deleteAdjustment(demoSession, idOf("Next month")).andExpect(status().isNoContent());
+        mvc.perform(get("/api/adjustments").param("month", "2027-01").session(demoSession))
+                .andExpect(jsonPath("$.length()").value(0));
+        mvc.perform(get("/api/me").session(demoSession)).andExpect(jsonPath("$.balance").value("555.00"));
+    }
+
+    @Test
+    void deleteAnotherUsersEntryIs404AndKeepsIt() throws Exception {
+        String rentId = idOf("Rent");
+        deleteAdjustment(testSession, rentId)
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.message").value("This entry no longer exists"));
+        assertThat(adjustments.findById(Long.valueOf(rentId))).isPresent();
+    }
+
+    @Test
+    void deleteMissingEntryIs404() throws Exception {
+        deleteAdjustment(demoSession, "999999")
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.message").value("This entry no longer exists"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"abc", "99999999999999999999"})
+    void badIdIs400(String id) throws Exception {
+        deleteAdjustment(demoSession, id)
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("Request is not valid"));
+    }
+
+    @Test
+    void deletingLastEntryReportsNoAdjustments() throws Exception {
+        postAdjustment(testSession, "{\"date\":\"2026-12-05\",\"amount\":\"5\",\"type\":\"INCOME\",\"planned\":true,\"description\":\"Only\"}")
+                .andExpect(status().isCreated());
+        deleteAdjustment(testSession, idOf("Only")).andExpect(status().isNoContent());
+        mvc.perform(get("/api/me").session(testSession))
+                .andExpect(jsonPath("$.hasAdjustments").value(false))
+                .andExpect(jsonPath("$.balance").value("0.00"));
+    }
+
+    @Test
+    void deleteWithoutSessionIs401() throws Exception {
+        mvc.perform(delete("/api/adjustments/" + idOf("Rent")).with(csrf())).andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void deleteWithoutCsrfIs403AndKeepsIt() throws Exception {
+        String rentId = idOf("Rent");
+        mvc.perform(delete("/api/adjustments/" + rentId).session(demoSession)).andExpect(status().isForbidden());
+        assertThat(adjustments.findById(Long.valueOf(rentId))).isPresent();
     }
 }

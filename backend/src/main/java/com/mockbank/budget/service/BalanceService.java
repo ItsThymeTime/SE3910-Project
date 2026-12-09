@@ -49,6 +49,17 @@ public class BalanceService {
     }
 
     /**
+     * Permanently deletes one of the user's own adjustments. An id that doesn't exist and an id that
+     * belongs to another user both throw AdjustmentNotFoundException, and nothing is deleted.
+     */
+    @Transactional
+    public void deleteAdjustment(User user, Long id) {
+        BalanceAdjustment found = adjustments.findByIdAndUserId(id, user.getId())
+                .orElseThrow(AdjustmentNotFoundException::new);
+        adjustments.delete(found);
+    }
+
+    /**
      * Records the user's starting balance as an unplanned income dated today.
      * Allowed only while the user has no adjustments at all.
      */

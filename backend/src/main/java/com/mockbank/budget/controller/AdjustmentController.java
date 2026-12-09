@@ -4,7 +4,9 @@ import com.mockbank.budget.domain.User;
 import com.mockbank.budget.service.AccountService;
 import com.mockbank.budget.service.BalanceService;
 import org.springframework.http.HttpStatus;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -24,6 +26,8 @@ import java.util.List;
  *                                            adds one income or expense (201 + the saved adjustment)
  * POST /api/adjustments/starting-balance     {"amount": "1500.00"}: unplanned income dated today;
  *                                            only allowed while the user has no adjustments (else 409)
+ * DELETE /api/adjustments/{id}               deletes one of the user's own adjustments (204);
+ *                                            404 if it doesn't exist or belongs to someone else
  */
 @RestController
 @RequestMapping("/api/adjustments")
@@ -51,6 +55,13 @@ public class AdjustmentController {
         User user = accountService.requireUser(principal.getName());
         return AdjustmentResponse.from(balanceService.addAdjustment(
                 user, body.date(), body.amount(), body.type(), body.planned(), body.description()));
+    }
+
+    @DeleteMapping("/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void delete(@PathVariable Long id, Principal principal) {
+        User user = accountService.requireUser(principal.getName());
+        balanceService.deleteAdjustment(user, id);
     }
 
     @PostMapping("/starting-balance")

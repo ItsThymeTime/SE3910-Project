@@ -8,6 +8,7 @@ import org.springframework.data.repository.query.Param;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Optional;
 
 /**
  * Database access for balance adjustments. Every query is scoped to one user id.
@@ -19,6 +20,9 @@ public interface BalanceAdjustmentRepository extends JpaRepository<BalanceAdjust
             Long userId, LocalDate start, LocalDate end);
 
     boolean existsByUserId(Long userId);
+
+    /** The adjustment with this id, but only if it belongs to this user. */
+    Optional<BalanceAdjustment> findByIdAndUserId(Long id, Long userId);
 
     /**
      * Incomes minus expenses dated on or before {@code asOf}. Returns null when there are none.
