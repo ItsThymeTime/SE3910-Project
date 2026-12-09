@@ -13,10 +13,12 @@ public class AccountService {
 
     private final UserRepository users;
     private final BalanceService balanceService;
+    private final SavingsGoalService savingsGoalService;
 
-    public AccountService(UserRepository users, BalanceService balanceService) {
+    public AccountService(UserRepository users, BalanceService balanceService, SavingsGoalService savingsGoalService) {
         this.users = users;
         this.balanceService = balanceService;
+        this.savingsGoalService = savingsGoalService;
     }
 
     public User requireUser(String username) {
@@ -31,6 +33,7 @@ public class AccountService {
                 user.getFirstName(),
                 user.getLastName(),
                 balanceService.currentBalance(user.getId()),
-                balanceService.hasAdjustments(user.getId()));
+                balanceService.hasAdjustments(user.getId()),
+                savingsGoalService.summaryFor(user.getId()).orElse(null));
     }
 }

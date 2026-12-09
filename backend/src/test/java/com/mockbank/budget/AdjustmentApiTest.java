@@ -4,6 +4,7 @@ import com.mockbank.budget.domain.AdjustmentType;
 import com.mockbank.budget.domain.BalanceAdjustment;
 import com.mockbank.budget.domain.User;
 import com.mockbank.budget.repository.BalanceAdjustmentRepository;
+import com.mockbank.budget.repository.SavingsGoalRepository;
 import com.mockbank.budget.repository.UserRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -51,11 +52,15 @@ class AdjustmentApiTest {
     @Autowired
     private BalanceAdjustmentRepository adjustments;
 
+    @Autowired
+    private SavingsGoalRepository goals;
+
     private MockHttpSession testSession;
     private MockHttpSession demoSession;
 
     @BeforeEach
     void setUp() throws Exception {
+        goals.deleteAll(); // goals reference users
         adjustments.deleteAll();
         users.deleteAll();
         users.save(new User("testuser", "{noop}password123", "Test", "User"));
@@ -132,7 +137,8 @@ class AdjustmentApiTest {
 
         mvc.perform(get("/api/me").session(testSession))
                 .andExpect(jsonPath("$.balance").value("1500.00"))
-                .andExpect(jsonPath("$.hasAdjustments").value(true));
+                .andExpect(jsonPath("$.hasAdjustments").value(true))
+                .andExpect(jsonPath("$.savingsGoal").value(nullValue()));
     }
 
     @Test

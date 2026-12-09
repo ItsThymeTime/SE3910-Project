@@ -3,6 +3,7 @@ package com.mockbank.budget;
 import com.mockbank.budget.domain.BalanceAdjustment;
 import com.mockbank.budget.domain.User;
 import com.mockbank.budget.repository.BalanceAdjustmentRepository;
+import com.mockbank.budget.repository.SavingsGoalRepository;
 import com.mockbank.budget.repository.UserRepository;
 import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.BeforeEach;
@@ -24,6 +25,7 @@ import static com.mockbank.budget.TestData.login;
 import static com.mockbank.budget.TestData.loginJson;
 import static com.mockbank.budget.domain.AdjustmentType.INCOME;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.nullValue;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -47,8 +49,12 @@ class AuthApiTest {
     @Autowired
     private BalanceAdjustmentRepository adjustments;
 
+    @Autowired
+    private SavingsGoalRepository goals;
+
     @BeforeEach
     void setUp() {
+        goals.deleteAll(); // goals reference users
         adjustments.deleteAll();
         users.deleteAll();
         users.save(new User("testuser", "{noop}password123", "Test", "User"));
@@ -76,6 +82,7 @@ class AuthApiTest {
                 .andExpect(jsonPath("$.lastName").value("User"))
                 .andExpect(jsonPath("$.balance").value("0.00"))
                 .andExpect(jsonPath("$.hasAdjustments").value(false))
+                .andExpect(jsonPath("$.savingsGoal").value(nullValue()))
                 .andExpect(jsonPath("$.password").doesNotExist());
     }
 

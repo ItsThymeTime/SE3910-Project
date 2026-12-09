@@ -35,7 +35,12 @@ public class BalanceService {
     }
 
     public BigDecimal currentBalance(Long userId) {
-        BigDecimal sum = adjustments.balanceAsOf(userId, today());
+        return balanceAsOf(userId, today());
+    }
+
+    /** Incomes minus expenses dated on or before that day, with two decimals (0.00 when there are none). */
+    public BigDecimal balanceAsOf(Long userId, LocalDate day) {
+        BigDecimal sum = adjustments.balanceAsOf(userId, day);
         return (sum == null ? BigDecimal.ZERO : sum).setScale(2, RoundingMode.UNNECESSARY);
     }
 

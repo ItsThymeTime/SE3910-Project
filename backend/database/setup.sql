@@ -1,5 +1,5 @@
 -- Creates the Bank of SE3910 database (fresh install) and a pre-established test user.
--- Already have the database from before? Run migrations/001-names-and-adjustments.sql instead.
+-- Already have the database from before? Run the scripts in migrations/ that you haven't run yet, in order.
 -- Optional sample data for a second user: seed-demo-data.sql (run after this script).
 --
 -- Run from the backend folder:
@@ -31,6 +31,19 @@ CREATE TABLE IF NOT EXISTS balance_adjustments (
     description     VARCHAR(100)  NULL,
     CONSTRAINT fk_adjustments_user FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE,
     INDEX idx_adjustments_user_date (user_id, adjustment_date)
+);
+
+-- Monthly savings goals. Rows are never deleted: replacing or removing a goal sets stopped_on, so the
+-- goal each past month had stays on record.
+CREATE TABLE IF NOT EXISTS savings_goals (
+    id             BIGINT        NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    user_id        BIGINT        NOT NULL,
+    monthly_amount DECIMAL(12,2) NOT NULL CHECK (monthly_amount > 0),
+    start_date     DATE          NOT NULL,   -- the day the goal was set
+    months         INT           NOT NULL CHECK (months BETWEEN 1 AND 120),
+    stopped_on     DATE          NULL,       -- the day it was replaced or removed; NULL while it runs its course
+    CONSTRAINT fk_goals_user FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE,
+    INDEX idx_goals_user (user_id)
 );
 
 INSERT IGNORE INTO users (username, password, first_name, last_name)
