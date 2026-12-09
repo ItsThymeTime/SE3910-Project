@@ -3,6 +3,7 @@ import {
   dateKeyError,
   formatLongDate,
   formatMoney,
+  formatYearMonth,
   groupByDate,
   markerKind,
   markerKinds,
@@ -10,6 +11,7 @@ import {
   monthLabel,
   parseAmountInput,
   parseDateKey,
+  parseMonthsInput,
   toDateKey,
 } from './calendarDates';
 
@@ -152,5 +154,26 @@ describe('dateKeyError', () => {
     ['2026-12-08', null],
   ])('%p -> %p', (key, expected) => {
     expect(dateKeyError(key)).toBe(expected);
+  });
+});
+
+describe('parseMonthsInput', () => {
+  test.each([
+    ['1', 1],
+    [' 12 ', 12],
+    ['120', 120],
+    ['012', 12],
+  ])('%p -> %p', (text, value) => {
+    expect(parseMonthsInput(text)).toEqual({ value });
+  });
+
+  test.each(['', '0', '121', '1.5', '12.0', 'abc', '1e2', '-3'])('rejects %p', (text) => {
+    expect(parseMonthsInput(text)).toEqual({ error: 'Enter a length from 1 to 120 months' });
+  });
+});
+
+describe('formatYearMonth', () => {
+  test('names the month and year', () => {
+    expect(formatYearMonth('2027-11')).toBe('November 2027');
   });
 });

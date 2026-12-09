@@ -1,0 +1,66 @@
+/* Field styles match the add pop-up and the starting-balance pop-up. */
+
+.goal-current {
+  margin: 0 0 14px;
+  font-size: 0.92rem;
+  line-height: 1.45;
+  color: #5b6877;
+}
+
+.goal-form {
+  display: flex;
+  flex-direction: column;
+}
+
+.goal-form > label {
+  font-size: 0.9rem;
+  font-weight: 600;
+  margin: 12px 0 4px;
+}
+
+.goal-form > label:first-child {
+  margin-top: 0;
+}
+
+.goal-form input {
+  font: inherit;
+  font-size: 1rem;
+  padding: 8px 10px;
+  border: 1px solid #b9c2cc;
+  border-radius: 4px;
+}
+
+.goal-form input:focus {
+  outline: 2px solid #006648;
+  outline-offset: 1px;
+}
+
+.goal-form input[aria-invalid='true'] {
+  border-color: #b3261e;
+}
+
+.goal-field-error {
+  margin: 6px 0 0;
+  color: #b3261e;
+  font-size: 0.88rem;
+}
+
+.goal-total {
+  margin: 16px 0 0;
+  padding: 10px 12px;
+  background: #ebf3ee;
+  border-radius: 4px;
+  font-size: 0.92rem;
+  overflow-wrap: anywhere;
+}
+
+.goal-save-error {
+  margin: 12px 0 0;
+  color: #b3261e;
+  font-size: 0.9rem;
+}
+
+.goal-form .modal-link:disabled {
+  opacity: 0.5;
+  cursor: default;
+}

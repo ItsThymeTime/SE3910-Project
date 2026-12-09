@@ -48,6 +48,12 @@ export function monthLabel(year, month) {
   return new Date(year, month - 1, 1).toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
 }
 
+/** "2027-11" (a YearMonth from the API) -> "November 2027" */
+export function formatYearMonth(yearMonth) {
+  const [year, month] = yearMonth.split('-').map(Number);
+  return monthLabel(year, month);
+}
+
 export function formatLongDate(key) {
   return parseDateKey(key).toLocaleDateString('en-US', {
     weekday: 'long',
@@ -143,4 +149,19 @@ export function dateKeyError(key) {
     return 'Enter a date between 2000 and 2100';
   }
   return null;
+}
+
+export const MONTHS_ERROR = 'Enter a length from 1 to 120 months';
+
+/** Reads a typed goal length: a whole number of months from 1 to 120. Returns { value: 12 } or { error }. */
+export function parseMonthsInput(text) {
+  const cleaned = text.trim();
+  if (!/^\d+$/.test(cleaned)) {
+    return { error: MONTHS_ERROR };
+  }
+  const value = Number(cleaned);
+  if (value < 1 || value > 120) {
+    return { error: MONTHS_ERROR };
+  }
+  return { value };
 }
