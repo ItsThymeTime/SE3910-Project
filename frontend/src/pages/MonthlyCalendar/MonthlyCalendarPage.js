@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import AddAdjustmentDialog from '../../components/AddAdjustmentDialog';
 import CalendarGrid from '../../components/CalendarGrid';
 import DayDetailsDialog from '../../components/DayDetailsDialog';
 import StartingBalanceDialog from '../../components/StartingBalanceDialog';
@@ -13,7 +14,8 @@ export const SKIP_KEY = 'startingBalanceSkipped';
 
 /**
  * The main page after login: the month calendar on the left two-thirds, and a panel on the right
- * with the welcome message, the current balance and Log out.
+ * with the welcome message, the current balance, "Add income/expense" and Log out.
+ * Only one pop-up shows at a time: the starting balance, a day's details, or the add pop-up.
  * me = { username, firstName, lastName, balance: "1663.60", hasAdjustments }
  */
 function MonthlyCalendarPage({ me, onLogout, onMeChanged, onSessionExpired }) {
@@ -24,6 +26,7 @@ function MonthlyCalendarPage({ me, onLogout, onMeChanged, onSessionExpired }) {
   const [loadError, setLoadError] = useState('');
   const [reloadCount, setReloadCount] = useState(0);
   const [selectedDay, setSelectedDay] = useState(null);
+  const [adding, setAdding] = useState(null); // null, or { date: 'YYYY-MM-DD', returnToDay: 'YYYY-MM-DD' | null }
   const [skipped, setSkipped] = useState(() => sessionStorage.getItem(SKIP_KEY) === 'true');
 
   useEffect(() => {
@@ -69,6 +72,31 @@ function MonthlyCalendarPage({ me, onLogout, onMeChanged, onSessionExpired }) {
     setReloadCount((count) => count + 1);
   }
 
+  // The add pop-up: opened from the panel (date = today, back to the calendar afterwards) or from a
+  // day's pop-up (date = that day, back to that day's pop-up afterwards).
+  function openAddFromPanel() {
+    setAdding({ date: todayKey, returnToDay: null });
+  }
+
+  function openAddFromDay() {
+    setAdding({ date: selectedDay, returnToDay: selectedDay });
+    setSelectedDay(null); // one pop-up at a time
+  }
+
+  function finishAdding() {
+    const returnToDay = adding?.returnToDay ?? null;
+    setAdding(null);
+    if (returnToDay) {
+      setSelectedDay(returnToDay);
+    }
+  }
+
+  function handleAdjustmentSaved() {
+    onMeChanged(); // new balance
+    setReloadCount((count) => count + 1); // new markers; the calendar stays on the month being viewed
+    finishAdding();
+  }
+
   const adjustmentsByDate = groupByDate(adjustments);
   const showStartingBalance = !me.hasAdjustments && !skipped;
 
@@ -99,6 +127,11 @@ function MonthlyCalendarPage({ me, onLogout, onMeChanged, onSessionExpired }) {
           <span className="calendar-balance-label">Current balance</span>
           <span className="calendar-balance-amount">{formatMoney(me.balance)}</span>
         </div>
+        <div className="calendar-add-row">
+          <button type="button" className="modal-button calendar-add" onClick={openAddFromPanel}>
+            Add income/expense
+          </button>
+        </div>
         <button type="button" className="calendar-logout" onClick={onLogout}>
           Log out
         </button>
@@ -109,6 +142,16 @@ function MonthlyCalendarPage({ me, onLogout, onMeChanged, onSessionExpired }) {
           dateKey={selectedDay}
           adjustments={adjustmentsByDate[selectedDay] ?? []}
           onClose={() => setSelectedDay(null)}
+          onAdd={openAddFromDay}
+        />
+      )}
+      {adding && (
+        <AddAdjustmentDialog
+          initialDate={adding.date}
+          todayKey={todayKey}
+          onSaved={handleAdjustmentSaved}
+          onClose={finishAdding}
+          onSessionExpired={onSessionExpired}
         />
       )}
       {showStartingBalance && (
