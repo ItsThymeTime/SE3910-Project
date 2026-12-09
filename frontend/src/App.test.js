@@ -504,3 +504,105 @@ test('while a goal pop-up is open the page behind it is inert', async () => {
   expect(screen.getByRole('button', { name: 'Remove goal' }).closest('[inert]')).not.toBeNull();
   expect(within(removeDialog).getByRole('button', { name: 'Cancel' }).closest('[inert]')).toBeNull();
 });
+
+// ----- Focus after a goal pop-up -----
+
+const goalRegion = () => screen.getByRole('region', { name: 'Savings goal' });
+
+function saveGoal(dialogName, amount, months) {
+  const dialog = screen.getByRole('dialog', { name: dialogName });
+  fireEvent.change(within(dialog).getByLabelText('Amount per month ($)'), { target: { value: amount } });
+  fireEvent.change(within(dialog).getByLabelText('Length (months)'), { target: { value: months } });
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+}
+
+test('setting a goal focuses the goal box once it shows the new goal', async () => {
+  getMe.mockResolvedValueOnce(demoUser).mockResolvedValue({ ...demoUser, savingsGoal: goal });
+  setSavingsGoal.mockResolvedValue(goal);
+  render(<App />);
+
+  fireEvent.click(await screen.findByRole('button', { name: 'Set savings goal' }));
+  saveGoal('Set savings goal', '300', '12');
+
+  await waitFor(() => expect(goalRegion()).toHaveFocus());
+  expect(within(goalRegion()).getByText('Target for today')).toBeInTheDocument();
+});
+
+test('changing a goal focuses the goal box', async () => {
+  const changed = { ...goal, monthlyAmount: '150.00' };
+  getMe.mockResolvedValueOnce({ ...demoUser, savingsGoal: goal }).mockResolvedValue({ ...demoUser, savingsGoal: changed });
+  setSavingsGoal.mockResolvedValue(changed);
+  render(<App />);
+
+  fireEvent.click(await screen.findByRole('button', { name: 'Change goal' }));
+  saveGoal('Change savings goal', '150', '12');
+
+  await waitFor(() => expect(goalRegion()).toHaveFocus());
+  expect(within(goalRegion()).getByText('Savings goal: $150.00 a month')).toBeInTheDocument();
+});
+
+test('removing a goal focuses the goal box', async () => {
+  getMe.mockResolvedValueOnce({ ...demoUser, savingsGoal: goal }).mockResolvedValue({ ...demoUser, savingsGoal: null });
+  removeSavingsGoal.mockResolvedValue(null);
+  render(<App />);
+
+  fireEvent.click(await screen.findByRole('button', { name: 'Remove goal' }));
+  fireEvent.click(within(screen.getByRole('dialog', { name: 'Remove savings goal' })).getByRole('button', { name: 'Remove' }));
+
+  await waitFor(() => expect(goalRegion()).toHaveFocus());
+  expect(within(goalRegion()).getByText('No savings goal')).toBeInTheDocument();
+});
+
+test('a remove that finds the goal already gone still focuses the goal box', async () => {
+  getMe.mockResolvedValueOnce({ ...demoUser, savingsGoal: goal }).mockResolvedValue({ ...demoUser, savingsGoal: null });
+  removeSavingsGoal.mockRejectedValue(new ApiError(404, "You don't have a savings goal"));
+  render(<App />);
+
+  fireEvent.click(await screen.findByRole('button', { name: 'Remove goal' }));
+  fireEvent.click(within(screen.getByRole('dialog', { name: 'Remove savings goal' })).getByRole('button', { name: 'Remove' }));
+
+  await waitFor(() => expect(goalRegion()).toHaveFocus());
+  expect(within(goalRegion()).getByText('No savings goal')).toBeInTheDocument();
+});
+
+test('if the refresh fails, focus stays on the button and a later refresh does not move it', async () => {
+  getMe
+    .mockResolvedValueOnce(demoUser)
+    .mockRejectedValueOnce(new ApiError(500, 'x'))
+    .mockResolvedValue({ ...demoUser, savingsGoal: goal });
+  setSavingsGoal.mockResolvedValue(goal);
+  addAdjustment.mockResolvedValue({ id: 52, date: '2026-12-08', amount: '20.00', type: 'INCOME', planned: false, description: null });
+  render(<App />);
+
+  const setButton = await screen.findByRole('button', { name: 'Set savings goal' });
+  setButton.focus(); // a real click or Tab puts focus here; fireEvent.click doesn't
+  fireEvent.click(setButton);
+  saveGoal('Set savings goal', '300', '12');
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  await waitFor(() => expect(getMe).toHaveBeenCalledTimes(2));
+  expect(screen.getByRole('button', { name: 'Set savings goal' })).toHaveFocus();
+  expect(goalRegion()).not.toHaveFocus();
+
+  fireEvent.click(screen.getByRole('button', { name: 'Add income/expense' }));
+  fillAddForm(screen.getByRole('dialog', { name: 'Add income or expense' }), {
+    amount: '20',
+    type: 'Income',
+    timing: 'Unplanned',
+  });
+  confirmEntry();
+
+  expect(await within(goalRegion()).findByText('Target for today')).toBeInTheDocument();
+  expect(goalRegion()).not.toHaveFocus();
+});
+
+test('cancelling the goal pop-up returns focus to the button that opened it', async () => {
+  getMe.mockResolvedValue(demoUser);
+  render(<App />);
+
+  const setButton = await screen.findByRole('button', { name: 'Set savings goal' });
+  setButton.focus(); // a real click or Tab puts focus here; fireEvent.click doesn't
+  fireEvent.click(setButton);
+  fireEvent.click(within(screen.getByRole('dialog', { name: 'Set savings goal' })).getByRole('button', { name: 'Cancel' }));
+
+  expect(screen.getByRole('button', { name: 'Set savings goal' })).toHaveFocus();
+});

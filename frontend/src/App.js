@@ -32,11 +32,17 @@ function App() {
     }
   }
 
-  const handleMeChanged = useCallback(() => {
-    getMe()
-      .then(setMe)
-      .catch(() => {}); // keep showing the last balance; the next call will report any problem
-  }, []);
+  // Resolves to true once the new /api/me is stored, or false if the call failed (never rejects).
+  const handleMeChanged = useCallback(
+    () =>
+      getMe()
+        .then((next) => {
+          setMe(next);
+          return true;
+        })
+        .catch(() => false), // keep showing the last balance; the next call will report any problem
+    []
+  );
 
   const handleSessionExpired = useCallback(() => setMe(null), []);
 

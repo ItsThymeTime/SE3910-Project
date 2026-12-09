@@ -15,6 +15,16 @@
   overflow-wrap: anywhere;
 }
 
+/* After a goal pop-up the page moves focus here: keyboard users see the app's usual ring, mouse users none. */
+.goal-box:focus-visible {
+  outline: 2px solid #006648;
+  outline-offset: 2px;
+}
+
+.goal-box:focus:not(:focus-visible) {
+  outline: none;
+}
+
 .goal-box p {
   margin: 0;
 }

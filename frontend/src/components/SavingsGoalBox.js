@@ -12,11 +12,13 @@ const STATUS = {
  * balance is under budget (above the target, green), over budget (below it, red) or on target.
  * savingsGoal is the summary from /api/me, or null. A goal can only be set once the user has an
  * entry (a starting balance); a running goal is always shown.
+ * ref points at the box in every layout; tabIndex -1 lets the page move focus here after a goal pop-up
+ * without making the box a Tab stop.
  */
-function SavingsGoalBox({ savingsGoal, hasAdjustments, onSet, onRemove }) {
+function SavingsGoalBox({ savingsGoal, hasAdjustments, onSet, onRemove, ref }) {
   if (!savingsGoal) {
     return (
-      <section className="goal-box" aria-label="Savings goal">
+      <section className="goal-box" aria-label="Savings goal" ref={ref} tabIndex={-1}>
         {hasAdjustments ? (
           <>
             <p className="goal-box-empty">No savings goal</p>
@@ -34,7 +36,7 @@ function SavingsGoalBox({ savingsGoal, hasAdjustments, onSet, onRemove }) {
   const status = STATUS[savingsGoal.status] ?? STATUS.ON_TARGET;
 
   return (
-    <section className="goal-box" aria-label="Savings goal">
+    <section className="goal-box" aria-label="Savings goal" ref={ref} tabIndex={-1}>
       <p className="goal-box-amount">Savings goal: {formatMoney(savingsGoal.monthlyAmount)} a month</p>
       <p className="goal-box-through">through {formatYearMonth(savingsGoal.lastMonth)}</p>
       <p className="goal-box-target">

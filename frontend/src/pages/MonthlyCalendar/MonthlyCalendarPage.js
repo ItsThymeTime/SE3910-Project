@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import AddAdjustmentDialog from '../../components/AddAdjustmentDialog';
 import CalendarGrid from '../../components/CalendarGrid';
 import DayDetailsDialog from '../../components/DayDetailsDialog';
@@ -38,6 +38,17 @@ function MonthlyCalendarPage({ me, onLogout, onMeChanged, onSessionExpired }) {
   const [goalPopup, setGoalPopup] = useState(null); // null, 'set' (set or change) or 'remove'
   const [skipped, setSkipped] = useState(() => sessionStorage.getItem(SKIP_KEY) === 'true');
   const savingsGoal = me.savingsGoal ?? null; // older answers have no savingsGoal field
+  const goalBoxRef = useRef(null);
+  // Set when a goal pop-up saves or removes: once the refreshed /api/me has redrawn the goal box,
+  // focus moves there (the button that opened the pop-up may be gone). Cleared if the refresh fails.
+  const focusGoalBoxAfterRefresh = useRef(false);
+
+  useEffect(() => {
+    if (focusGoalBoxAfterRefresh.current) {
+      focusGoalBoxAfterRefresh.current = false;
+      goalBoxRef.current?.focus();
+    }
+  }, [me]);
 
   useEffect(() => {
     let current = true; // ignores a slow answer for a month the user has already left
@@ -151,9 +162,15 @@ function MonthlyCalendarPage({ me, onLogout, onMeChanged, onSessionExpired }) {
     setReloadCount((count) => count + 1);
   }
 
-  // The savings goal pop-ups: the new goal, target and over/under come back with /api/me.
+  // The savings goal pop-ups: the new goal, target and over/under come back with /api/me,
+  // and focus moves to the goal box once it shows them.
   function handleGoalChanged() {
-    onMeChanged();
+    focusGoalBoxAfterRefresh.current = true;
+    Promise.resolve(onMeChanged()).then((refreshed) => {
+      if (refreshed === false) {
+        focusGoalBoxAfterRefresh.current = false; // the box didn't change: focus stays on its button
+      }
+    });
     setGoalPopup(null);
   }
 
@@ -197,6 +214,7 @@ function MonthlyCalendarPage({ me, onLogout, onMeChanged, onSessionExpired }) {
           </button>
         </div>
         <SavingsGoalBox
+          ref={goalBoxRef}
           savingsGoal={savingsGoal}
           hasAdjustments={me.hasAdjustments}
           onSet={() => setGoalPopup('set')}

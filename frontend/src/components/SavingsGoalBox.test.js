@@ -75,3 +75,13 @@ test('a running goal still shows when there are no entries', () => {
   expect(screen.getByRole('button', { name: 'Remove goal' })).toBeInTheDocument();
   expect(screen.queryByText(startingBalanceMessage)).not.toBeInTheDocument();
 });
+
+test.each([
+  { layout: 'a goal', props: { savingsGoal: goal } },
+  { layout: 'no goal, with entries', props: { savingsGoal: null, hasAdjustments: true } },
+  { layout: 'no goal, no entries', props: { savingsGoal: null, hasAdjustments: false } },
+])('the box is focusable by script only, in every layout ($layout)', ({ props }) => {
+  renderBox(props);
+
+  expect(screen.getByRole('region', { name: 'Savings goal' })).toHaveAttribute('tabindex', '-1');
+});
