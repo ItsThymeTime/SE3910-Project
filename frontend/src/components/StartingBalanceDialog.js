@@ -21,7 +21,7 @@ function StartingBalanceDialog({ onSaved, onSkip, onSessionExpired }) {
     if (savingRef.current) {
       return;
     }
-    const parsed = parseAmountInput(amountText);
+    const parsed = parseAmountInput(amountText, { zeroMessage: 'Starting balance must be more than $0.00' });
     if (parsed.error) {
       setError(parsed.error);
       return;

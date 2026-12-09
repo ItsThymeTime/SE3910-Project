@@ -1,5 +1,6 @@
 import {
   buildMonthWeeks,
+  dateKeyError,
   formatLongDate,
   formatMoney,
   groupByDate,
@@ -112,9 +113,38 @@ describe('parseAmountInput', () => {
     ['abc', 'Enter a number, like 1500 or 1500.00'],
     ['-5', 'Enter a number, like 1500 or 1500.00'],
     ['1500.555', 'Use at most 2 decimal places'],
-    ['0', 'Starting balance must be more than $0.00'],
-    ['0.00', 'Starting balance must be more than $0.00'],
+    ['0', 'Amount must be more than $0.00'],
+    ['0.00', 'Amount must be more than $0.00'],
   ])('rejects %p with %p', (input, error) => {
     expect(parseAmountInput(input)).toEqual({ error });
+  });
+
+  test('the caller can word the zero message', () => {
+    expect(parseAmountInput('0', { zeroMessage: 'Starting balance must be more than $0.00' })).toEqual({
+      error: 'Starting balance must be more than $0.00',
+    });
+  });
+
+  test.each(['10000000000', '$10,000,000,000.00', '00010000000000'])('rejects %p as too large', (input) => {
+    expect(parseAmountInput(input)).toEqual({ error: 'Amount is too large' });
+  });
+
+  test('accepts the largest amount', () => {
+    expect(parseAmountInput('9,999,999,999.99')).toEqual({ value: '9999999999.99' });
+  });
+});
+
+describe('dateKeyError', () => {
+  test.each([
+    ['', 'Enter a date'],
+    ['2026-1-5', 'Enter a date'],
+    ['2026-02-30', 'Enter a date'],
+    ['1999-12-31', 'Enter a date between 2000 and 2100'],
+    ['2101-01-01', 'Enter a date between 2000 and 2100'],
+    ['2000-01-01', null],
+    ['2100-12-31', null],
+    ['2026-12-08', null],
+  ])('%p -> %p', (key, expected) => {
+    expect(dateKeyError(key)).toBe(expected);
   });
 });
