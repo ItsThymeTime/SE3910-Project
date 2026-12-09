@@ -9,6 +9,14 @@ export function getMonth(year, month) {
   return apiRequest(`/api/adjustments?month=${monthParam}`);
 }
 
+/**
+ * Saves one income or expense: { date: "2026-12-15", amount: "950.00", type: "EXPENSE",
+ * planned: true, description: "Rent" | null }. Resolves with the saved Adjustment.
+ */
+export function addAdjustment(entry) {
+  return apiRequest('/api/adjustments', { method: 'POST', body: entry });
+}
+
 /** Saves the starting balance (a string like "1500.00") as an unplanned income dated today. */
 export function saveStartingBalance(amount) {
   return apiRequest('/api/adjustments/starting-balance', { method: 'POST', body: { amount } });

@@ -1,7 +1,7 @@
-import { render, screen, fireEvent, within } from '@testing-library/react';
+import { render, screen, fireEvent, within, waitFor } from '@testing-library/react';
 import App from './App';
 import { getMe, login, logout } from './services/authService';
-import { getMonth, saveStartingBalance } from './services/adjustmentService';
+import { addAdjustment, getMonth, saveStartingBalance } from './services/adjustmentService';
 import { ApiError } from './services/apiClient';
 
 // Replace the real backend calls with fakes we control.
@@ -171,4 +171,100 @@ test('returns to login when a call answers 401', async () => {
   render(<App />);
 
   expect(await screen.findByRole('heading', { name: 'Bank of SE3910' })).toBeInTheDocument();
+});
+
+// ----- Adding an income or expense -----
+
+function fillAddForm(dialog, { amount, date, description, type, timing }) {
+  fireEvent.change(within(dialog).getByLabelText('Amount ($)'), { target: { value: amount } });
+  if (description !== undefined) {
+    fireEvent.change(within(dialog).getByLabelText('Description (optional)'), { target: { value: description } });
+  }
+  if (date !== undefined) {
+    fireEvent.change(within(dialog).getByLabelText('Date'), { target: { value: date } });
+  }
+  fireEvent.click(within(dialog).getByRole('radio', { name: type }));
+  fireEvent.click(within(dialog).getByRole('radio', { name: timing }));
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Submit' }));
+}
+
+function confirmEntry() {
+  const summary = screen.getByRole('dialog', { name: 'Check your entry' });
+  fireEvent.click(within(summary).getByRole('button', { name: 'Confirm' }));
+}
+
+async function openDayThree() {
+  fireEvent.click(await screen.findByRole('button', { name: 'December 3, no balance changes' }));
+  const day = screen.getByRole('dialog', { name: 'Thursday, December 3, 2026' });
+  fireEvent.click(within(day).getByRole('button', { name: 'Add income/expense' }));
+  return screen.getByRole('dialog', { name: 'Add income or expense' });
+}
+
+test("the panel button opens the form with today's date", async () => {
+  getMe.mockResolvedValue(demoUser);
+  render(<App />);
+
+  fireEvent.click(await screen.findByRole('button', { name: 'Add income/expense' }));
+
+  const dialog = screen.getByRole('dialog', { name: 'Add income or expense' });
+  expect(within(dialog).getByLabelText('Date')).toHaveValue('2026-12-08');
+});
+
+test('confirming an entry in another month refreshes the balance and month but stays on December', async () => {
+  getMe.mockResolvedValue(demoUser);
+  render(<App />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Add income/expense' }));
+  addAdjustment.mockResolvedValue({ id: 50, date: '2027-01-10', amount: '20.00', type: 'INCOME', planned: true, description: null });
+
+  fillAddForm(screen.getByRole('dialog', { name: 'Add income or expense' }), {
+    amount: '20',
+    date: '2027-01-10',
+    type: 'Income',
+    timing: 'Planned',
+  });
+  confirmEntry();
+
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  expect(addAdjustment).toHaveBeenCalledWith({ date: '2027-01-10', amount: '20.00', type: 'INCOME', planned: true, description: null });
+  await waitFor(() => expect(getMe).toHaveBeenCalledTimes(2));
+  await waitFor(() => expect(getMonth).toHaveBeenCalledTimes(2));
+  expect(getMonth).toHaveBeenLastCalledWith(2026, 12);
+  expect(screen.getByRole('heading', { name: 'December 2026' })).toBeInTheDocument();
+});
+
+test('adding from an empty day returns to that day after Confirm, listing the new entry', async () => {
+  getMe.mockResolvedValue(demoUser);
+  render(<App />);
+  const form = await openDayThree();
+  expect(within(form).getByLabelText('Date')).toHaveValue('2026-12-03');
+  const groceries = { id: 51, date: '2026-12-03', amount: '75.00', type: 'EXPENSE', planned: false, description: 'Groceries' };
+  addAdjustment.mockResolvedValue(groceries);
+  getMonth.mockResolvedValue([groceries]);
+
+  fillAddForm(form, { amount: '75', description: 'Groceries', type: 'Expense', timing: 'Unplanned' });
+  confirmEntry();
+
+  const day = await screen.findByRole('dialog', { name: 'Thursday, December 3, 2026' });
+  expect(await within(day).findByText('Groceries')).toBeInTheDocument();
+});
+
+test("Cancel from a day's form returns to that day's pop-up", async () => {
+  getMe.mockResolvedValue(demoUser);
+  render(<App />);
+  const form = await openDayThree();
+
+  fireEvent.click(within(form).getByRole('button', { name: 'Cancel' }));
+
+  const day = screen.getByRole('dialog', { name: 'Thursday, December 3, 2026' });
+  expect(within(day).getByText('No income or expenses on this day.')).toBeInTheDocument();
+});
+
+test("Cancel from the panel's form returns to the calendar", async () => {
+  getMe.mockResolvedValue(demoUser);
+  render(<App />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Add income/expense' }));
+
+  fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
 });

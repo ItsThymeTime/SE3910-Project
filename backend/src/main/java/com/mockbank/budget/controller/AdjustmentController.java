@@ -20,6 +20,8 @@ import java.util.List;
  * Balance adjustments of the logged-in user (always taken from the session, never from the request).
  *
  * GET  /api/adjustments?month=2026-12        that month's adjustments, in date order
+ * POST /api/adjustments                      {"date", "amount", "type", "planned", "description"}:
+ *                                            adds one income or expense (201 + the saved adjustment)
  * POST /api/adjustments/starting-balance     {"amount": "1500.00"}: unplanned income dated today;
  *                                            only allowed while the user has no adjustments (else 409)
  */
@@ -41,6 +43,14 @@ public class AdjustmentController {
         return balanceService.adjustmentsForMonth(user.getId(), YearMonth.parse(month)).stream()
                 .map(AdjustmentResponse::from)
                 .toList();
+    }
+
+    @PostMapping
+    @ResponseStatus(HttpStatus.CREATED)
+    public AdjustmentResponse add(@RequestBody NewAdjustmentRequest body, Principal principal) {
+        User user = accountService.requireUser(principal.getName());
+        return AdjustmentResponse.from(balanceService.addAdjustment(
+                user, body.date(), body.amount(), body.type(), body.planned(), body.description()));
     }
 
     @PostMapping("/starting-balance")

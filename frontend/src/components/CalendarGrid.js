@@ -13,12 +13,16 @@ const LEGEND_TEXT = {
 
 function dayLabel(key, count) {
   const date = parseDateKey(key).toLocaleDateString('en-US', { month: 'long', day: 'numeric' });
+  if (count === 0) {
+    return `${date}, no balance changes`;
+  }
   return `${date}, ${count} balance ${count === 1 ? 'change' : 'changes'}`;
 }
 
 /**
- * The month grid (Sunday first). Days with balance changes show one marker per kind and are
- * clickable (onSelectDay(key)); other days are plain. Today is outlined in green.
+ * The month grid (Sunday first). Every day of the month is a button (onSelectDay(key)); days with
+ * balance changes also show one marker per kind. The blanks before the 1st and after the last day
+ * are plain. Today is outlined in green.
  * month is 1-12; adjustmentsByDate is { 'YYYY-MM-DD': [adjustment, ...] }.
  */
 function CalendarGrid({ year, month, adjustmentsByDate, todayKey, onPrevMonth, onNextMonth, onSelectDay }) {
@@ -27,30 +31,33 @@ function CalendarGrid({ year, month, adjustmentsByDate, todayKey, onPrevMonth, o
   function renderDay(cell) {
     const adjustments = adjustmentsByDate[cell.key] ?? [];
     const isToday = cell.key === todayKey;
-    const className = `calendar-day${isToday ? ' calendar-day--today' : ''}`;
+    const isMarked = adjustments.length > 0;
+    const className = [
+      'calendar-day',
+      'calendar-day--button',
+      isMarked && 'calendar-day--marked',
+      isToday && 'calendar-day--today',
+    ]
+      .filter(Boolean)
+      .join(' ');
     const todayProps = isToday ? { 'aria-current': 'date' } : {};
 
-    if (adjustments.length === 0) {
-      return (
-        <div className={className} {...todayProps}>
-          <span className="calendar-day-number">{cell.day}</span>
-        </div>
-      );
-    }
     return (
       <button
         type="button"
-        className={`${className} calendar-day--marked`}
+        className={className}
         aria-label={dayLabel(cell.key, adjustments.length)}
         onClick={() => onSelectDay(cell.key)}
         {...todayProps}
       >
         <span className="calendar-day-number">{cell.day}</span>
-        <span className="calendar-day-markers">
-          {markerKinds(adjustments).map((kind) => (
-            <Marker key={kind} kind={kind} />
-          ))}
-        </span>
+        {isMarked && (
+          <span className="calendar-day-markers">
+            {markerKinds(adjustments).map((kind) => (
+              <Marker key={kind} kind={kind} />
+            ))}
+          </span>
+        )}
       </button>
     );
   }

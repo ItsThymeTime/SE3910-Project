@@ -8,9 +8,27 @@ const adjustments = [
 
 function renderDialog(overrides = {}) {
   const onClose = jest.fn();
-  render(<DayDetailsDialog dateKey="2026-12-01" adjustments={adjustments} onClose={onClose} {...overrides} />);
+  render(
+    <DayDetailsDialog dateKey="2026-12-01" adjustments={adjustments} onClose={onClose} onAdd={jest.fn()} {...overrides} />
+  );
   return onClose;
 }
+
+test('an empty day says so', () => {
+  renderDialog({ adjustments: [] });
+
+  expect(screen.getByText('No income or expenses on this day.')).toBeInTheDocument();
+  expect(screen.queryByRole('list')).not.toBeInTheDocument();
+});
+
+test('the add button calls onAdd', () => {
+  const onAdd = jest.fn();
+  renderDialog({ onAdd });
+
+  fireEvent.click(screen.getByRole('button', { name: 'Add income/expense' }));
+
+  expect(onAdd).toHaveBeenCalledTimes(1);
+});
 
 test('shows the full date as the title', () => {
   renderDialog();

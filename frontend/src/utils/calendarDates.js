@@ -84,10 +84,12 @@ export function groupByDate(adjustments) {
 }
 
 /**
- * Reads what the user typed as a starting balance. Accepts commas and one leading "$".
+ * Reads a typed money amount. Accepts commas and one leading "$".
  * Returns { value: '1500.00' } or { error: 'message to show' }.
+ * zeroMessage words the "must be more than $0.00" error for the screen using it.
+ * The largest amount is 9,999,999,999.99 (what the database column holds).
  */
-export function parseAmountInput(text) {
+export function parseAmountInput(text, { zeroMessage = 'Amount must be more than $0.00' } = {}) {
   let cleaned = text.trim();
   if (cleaned === '') {
     return { error: 'Enter an amount' };
@@ -106,8 +108,29 @@ export function parseAmountInput(text) {
     return { error: 'Use at most 2 decimal places' };
   }
   if (/^0+$/.test(whole) && /^0*$/.test(fraction)) {
-    return { error: 'Starting balance must be more than $0.00' };
+    return { error: zeroMessage };
   }
   const normalizedWhole = whole.replace(/^0+(?=\d)/, '');
+  if (normalizedWhole.length > 10) {
+    return { error: 'Amount is too large' };
+  }
   return { value: `${normalizedWhole}.${fraction.padEnd(2, '0')}` };
+}
+
+const FIRST_ALLOWED_DATE = '2000-01-01';
+const LAST_ALLOWED_DATE = '2100-12-31';
+
+/**
+ * Checks a date key from a date picker ("" when empty or half-typed).
+ * Returns the message to show, or null when the date is a real day between 2000 and 2100.
+ */
+export function dateKeyError(key) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(key) || toDateKey(parseDateKey(key)) !== key) {
+    return 'Enter a date';
+  }
+  // Keys in YYYY-MM-DD form sort the same way as the dates they name.
+  if (key < FIRST_ALLOWED_DATE || key > LAST_ALLOWED_DATE) {
+    return 'Enter a date between 2000 and 2100';
+  }
+  return null;
 }
