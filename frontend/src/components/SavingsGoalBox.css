@@ -1,0 +1,103 @@
+/* The panel's savings goal box, under "Add income/expense". */
+
+.goal-box {
+  width: 100%;
+  max-width: 280px;
+  margin-top: 24px;
+  padding: 14px 16px;
+  box-sizing: border-box;
+  border: 1px solid #c9ddd1;
+  border-radius: 6px;
+  background: #ffffff;
+  text-align: left;
+  font-size: 0.95rem;
+  color: #1c2733;
+  overflow-wrap: anywhere;
+}
+
+.goal-box p {
+  margin: 0;
+}
+
+.goal-box-empty {
+  color: #5b6877;
+}
+
+.goal-box-amount {
+  font-weight: 600;
+}
+
+.goal-box-through {
+  color: #5b6877;
+  font-size: 0.9rem;
+}
+
+.goal-box .goal-box-target {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin-top: 10px;
+}
+
+.goal-box-target-amount {
+  font-weight: 700;
+}
+
+/* The words carry the meaning; the colour is extra. */
+.goal-box .goal-status {
+  margin-top: 4px;
+  font-weight: 600;
+}
+
+.goal-status--under {
+  color: #006648;
+}
+
+.goal-status--over {
+  color: #b3261e;
+}
+
+.goal-status--on {
+  color: #5b6877;
+}
+
+.goal-box-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  margin-top: 10px;
+  color: #5b6877;
+}
+
+.goal-box-link {
+  border: none;
+  background: none;
+  padding: 0;
+  font: inherit;
+  font-size: 0.92rem;
+  color: #006648;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.goal-box-empty + .goal-box-link {
+  display: block;
+  margin-top: 8px;
+}
+
+.goal-box-link:focus-visible {
+  outline: 2px solid #006648;
+  outline-offset: 2px;
+}
+
+/* Phones and narrow windows: the box spans the panel under the add button. */
+@media (max-width: 767px) {
+  .goal-box {
+    order: 2;
+    flex-basis: 100%;
+    max-width: none;
+    margin-top: 4px;
+  }
+}

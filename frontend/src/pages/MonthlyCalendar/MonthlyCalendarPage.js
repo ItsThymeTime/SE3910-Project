@@ -3,6 +3,9 @@ import AddAdjustmentDialog from '../../components/AddAdjustmentDialog';
 import CalendarGrid from '../../components/CalendarGrid';
 import DayDetailsDialog from '../../components/DayDetailsDialog';
 import DeleteAdjustmentDialog from '../../components/DeleteAdjustmentDialog';
+import RemoveGoalDialog from '../../components/RemoveGoalDialog';
+import SavingsGoalBox from '../../components/SavingsGoalBox';
+import SavingsGoalDialog from '../../components/SavingsGoalDialog';
 import StartingBalanceDialog from '../../components/StartingBalanceDialog';
 import { getMonth } from '../../services/adjustmentService';
 import { ApiError } from '../../services/apiClient';
@@ -15,10 +18,12 @@ export const SKIP_KEY = 'startingBalanceSkipped';
 
 /**
  * The main page after login: the month calendar on the left two-thirds, and a panel on the right
- * with the welcome message, the current balance, "Add income/expense" and Log out.
- * Only one pop-up shows at a time: the starting balance, a day's details, the add pop-up, or the
- * delete pop-up (opened from a day with entries).
- * me = { username, firstName, lastName, balance: "1663.60", hasAdjustments }
+ * with the welcome message, the current balance, "Add income/expense", the savings goal box and Log out.
+ * Only one pop-up shows at a time: the starting balance, a day's details, the add pop-up, the
+ * delete pop-up (opened from a day with entries), the set/change savings goal pop-up, or the
+ * remove savings goal pop-up.
+ * me = { username, firstName, lastName, balance: "1663.60", hasAdjustments,
+ *        savingsGoal: today's goal summary (see savingsGoalService) or null }
  */
 function MonthlyCalendarPage({ me, onLogout, onMeChanged, onSessionExpired }) {
   const today = new Date();
@@ -30,7 +35,9 @@ function MonthlyCalendarPage({ me, onLogout, onMeChanged, onSessionExpired }) {
   const [selectedDay, setSelectedDay] = useState(null);
   const [adding, setAdding] = useState(null); // null, or { date: 'YYYY-MM-DD', returnToDay: 'YYYY-MM-DD' | null }
   const [deletingDay, setDeletingDay] = useState(null); // null, or the 'YYYY-MM-DD' whose entry is being deleted
+  const [goalPopup, setGoalPopup] = useState(null); // null, 'set' (set or change) or 'remove'
   const [skipped, setSkipped] = useState(() => sessionStorage.getItem(SKIP_KEY) === 'true');
+  const savingsGoal = me.savingsGoal ?? null; // older answers have no savingsGoal field
 
   useEffect(() => {
     let current = true; // ignores a slow answer for a month the user has already left
@@ -144,11 +151,18 @@ function MonthlyCalendarPage({ me, onLogout, onMeChanged, onSessionExpired }) {
     setReloadCount((count) => count + 1);
   }
 
+  // The savings goal pop-ups: the new goal, target and over/under come back with /api/me.
+  function handleGoalChanged() {
+    onMeChanged();
+    setGoalPopup(null);
+  }
+
   const adjustmentsByDate = groupByDate(adjustments);
   const showStartingBalance = !me.hasAdjustments && !skipped;
   // While any pop-up is open the page behind it is inert: it can't be clicked or reached with Tab,
   // so keyboard users can't open a second pop-up underneath the first.
-  const popupOpen = showStartingBalance || selectedDay !== null || adding !== null || deletingDay !== null;
+  const popupOpen =
+    showStartingBalance || selectedDay !== null || adding !== null || deletingDay !== null || goalPopup !== null;
 
   return (
     <div className="calendar-layout">
@@ -182,6 +196,12 @@ function MonthlyCalendarPage({ me, onLogout, onMeChanged, onSessionExpired }) {
             Add income/expense
           </button>
         </div>
+        <SavingsGoalBox
+          savingsGoal={savingsGoal}
+          hasAdjustments={me.hasAdjustments}
+          onSet={() => setGoalPopup('set')}
+          onRemove={() => setGoalPopup('remove')}
+        />
         <button type="button" className="calendar-logout" onClick={onLogout}>
           Log out
         </button>
@@ -213,6 +233,21 @@ function MonthlyCalendarPage({ me, onLogout, onMeChanged, onSessionExpired }) {
           todayKey={todayKey}
           onSaved={handleAdjustmentSaved}
           onClose={finishAdding}
+          onSessionExpired={onSessionExpired}
+        />
+      )}
+      {goalPopup === 'set' && (
+        <SavingsGoalDialog
+          currentGoal={savingsGoal}
+          onSaved={handleGoalChanged}
+          onClose={() => setGoalPopup(null)}
+          onSessionExpired={onSessionExpired}
+        />
+      )}
+      {goalPopup === 'remove' && (
+        <RemoveGoalDialog
+          onRemoved={handleGoalChanged}
+          onClose={() => setGoalPopup(null)}
           onSessionExpired={onSessionExpired}
         />
       )}

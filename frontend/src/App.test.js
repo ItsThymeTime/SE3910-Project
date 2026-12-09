@@ -3,10 +3,12 @@ import App from './App';
 import { getMe, login, logout } from './services/authService';
 import { addAdjustment, deleteAdjustment, getMonth, saveStartingBalance } from './services/adjustmentService';
 import { ApiError } from './services/apiClient';
+import { removeSavingsGoal, setSavingsGoal } from './services/savingsGoalService';
 
 // Replace the real backend calls with fakes we control.
 jest.mock('./services/authService');
 jest.mock('./services/adjustmentService');
+jest.mock('./services/savingsGoalService');
 
 const newUser = { username: 'testuser', firstName: 'Test', lastName: 'User', balance: '0.00', hasAdjustments: false };
 const demoUser = { username: 'demouser', firstName: 'Demo', lastName: 'User', balance: '1663.60', hasAdjustments: true };
@@ -398,4 +400,107 @@ test('while the delete pop-up is open, the page behind it is inert', async () =>
   const pick = screen.getByRole('dialog', { name: 'Delete an entry' });
   expect(screen.getByRole('button', { name: 'Add income/expense' }).closest('[inert]')).not.toBeNull();
   expect(within(pick).getByRole('button', { name: 'Cancel' }).closest('[inert]')).toBeNull();
+});
+
+// ----- Savings goal box in the panel -----
+
+const goal = {
+  monthlyAmount: '300.00',
+  months: 12,
+  startDate: '2026-12-08',
+  lastMonth: '2027-11',
+  target: '1663.60',
+  difference: '0.00',
+  status: 'ON_TARGET',
+};
+
+const panel = () => screen.getByRole('complementary');
+
+test('setting a goal from the panel saves it and the refreshed balance shows the box', async () => {
+  getMe.mockResolvedValueOnce(demoUser).mockResolvedValue({ ...demoUser, savingsGoal: goal });
+  setSavingsGoal.mockResolvedValue(goal);
+  render(<App />);
+
+  fireEvent.click(await screen.findByRole('button', { name: 'Set savings goal' }));
+  const dialog = screen.getByRole('dialog', { name: 'Set savings goal' });
+  fireEvent.change(within(dialog).getByLabelText('Amount per month ($)'), { target: { value: '300' } });
+  fireEvent.change(within(dialog).getByLabelText('Length (months)'), { target: { value: '12' } });
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+
+  expect(await within(panel()).findByText('Target for today')).toBeInTheDocument();
+  expect(setSavingsGoal).toHaveBeenCalledWith({ monthlyAmount: '300.00', months: 12 });
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  expect(within(panel()).getByText('On target')).toBeInTheDocument();
+  expect(within(panel()).getByText('Savings goal: $300.00 a month')).toBeInTheDocument();
+});
+
+test('Change goal opens the pop-up with the current goal line', async () => {
+  getMe.mockResolvedValue({ ...demoUser, savingsGoal: goal });
+  render(<App />);
+
+  fireEvent.click(await screen.findByRole('button', { name: 'Change goal' }));
+
+  const dialog = screen.getByRole('dialog', { name: 'Change savings goal' });
+  expect(within(dialog).getByText(/Your current goal: \$300\.00 a month through November 2027/)).toBeInTheDocument();
+});
+
+test('removing the goal returns the box to No savings goal', async () => {
+  getMe.mockResolvedValueOnce({ ...demoUser, savingsGoal: goal }).mockResolvedValue({ ...demoUser, savingsGoal: null });
+  removeSavingsGoal.mockResolvedValue(null);
+  render(<App />);
+
+  fireEvent.click(await screen.findByRole('button', { name: 'Remove goal' }));
+  const dialog = screen.getByRole('dialog', { name: 'Remove savings goal' });
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Remove' }));
+
+  expect(await within(panel()).findByText('No savings goal')).toBeInTheDocument();
+  expect(removeSavingsGoal).toHaveBeenCalledTimes(1);
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  expect(within(panel()).queryByText('Target for today')).not.toBeInTheDocument();
+});
+
+test('adding an entry refreshes the goal box', async () => {
+  getMe
+    .mockResolvedValueOnce({ ...demoUser, savingsGoal: goal })
+    .mockResolvedValue({ ...demoUser, balance: '1683.60', savingsGoal: { ...goal, difference: '20.00', status: 'UNDER_BUDGET' } });
+  addAdjustment.mockResolvedValue({ id: 51, date: '2026-12-08', amount: '20.00', type: 'INCOME', planned: false, description: null });
+  render(<App />);
+  expect(await within(await screen.findByRole('complementary')).findByText('On target')).toBeInTheDocument();
+
+  fireEvent.click(screen.getByRole('button', { name: 'Add income/expense' }));
+  fillAddForm(screen.getByRole('dialog', { name: 'Add income or expense' }), {
+    amount: '20',
+    type: 'Income',
+    timing: 'Unplanned',
+  });
+  confirmEntry();
+
+  expect(await within(panel()).findByText('$20.00 under budget')).toBeInTheDocument();
+  expect(within(panel()).queryByText('On target')).not.toBeInTheDocument();
+});
+
+test('a user from before savings goals (no savingsGoal field) sees No savings goal', async () => {
+  getMe.mockResolvedValue(demoUser);
+  render(<App />);
+
+  expect(await within(await screen.findByRole('complementary')).findByText('No savings goal')).toBeInTheDocument();
+});
+
+test('while a goal pop-up is open the page behind it is inert', async () => {
+  getMe.mockResolvedValue({ ...demoUser, savingsGoal: goal });
+  render(<App />);
+  const change = await screen.findByRole('button', { name: 'Change goal' });
+  expect(change.closest('[inert]')).toBeNull();
+
+  fireEvent.click(change);
+  const setDialog = screen.getByRole('dialog', { name: 'Change savings goal' });
+  expect(change.closest('[inert]')).not.toBeNull();
+  expect(screen.getByRole('button', { name: 'Add income/expense' }).closest('[inert]')).not.toBeNull();
+  expect(within(setDialog).getByRole('button', { name: 'Cancel' }).closest('[inert]')).toBeNull();
+  fireEvent.click(within(setDialog).getByRole('button', { name: 'Cancel' }));
+
+  fireEvent.click(screen.getByRole('button', { name: 'Remove goal' }));
+  const removeDialog = screen.getByRole('dialog', { name: 'Remove savings goal' });
+  expect(screen.getByRole('button', { name: 'Remove goal' }).closest('[inert]')).not.toBeNull();
+  expect(within(removeDialog).getByRole('button', { name: 'Cancel' }).closest('[inert]')).toBeNull();
 });
