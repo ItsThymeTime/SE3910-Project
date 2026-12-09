@@ -44,6 +44,11 @@ public class BalanceService {
         return (sum == null ? BigDecimal.ZERO : sum).setScale(2, RoundingMode.UNNECESSARY);
     }
 
+    /** Incomes minus expenses dated exactly that day, with two decimals. */
+    public BigDecimal totalOn(Long userId, LocalDate day) {
+        return balanceAsOf(userId, day).subtract(balanceAsOf(userId, day.minusDays(1)));
+    }
+
     public boolean hasAdjustments(Long userId) {
         return adjustments.existsByUserId(userId);
     }

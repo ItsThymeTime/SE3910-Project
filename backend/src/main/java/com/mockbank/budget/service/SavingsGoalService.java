@@ -10,17 +10,19 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Clock;
 import java.time.LocalDate;
+import java.time.YearMonth;
 import java.util.Optional;
 
 /**
  * Savings goals and today's target balance.
  *
  * Today is day d of a month with D days, and goal is the monthly amount:
- *  - normal month (the goal started in an earlier month, or on the 1st of this one):
+ *  - normal month (the goal started in an earlier month):
  *      target = balance before the 1st + goal × d / D          (the README's formula)
- *  - the goal's first month, when it was set on day s > 1:
- *      target = balance at the end of day s + goal × (d − s) / D
- *    so nobody is judged on days before the goal existed, and the target grows at the same daily pace.
+ *  - the goal's first month, when it was set on day s (the 1st included):
+ *      target = balance before day s + day s's entries as they were when the goal was set + goal × (d − s) / D
+ *    so nobody is judged on days before the goal existed, a starting balance entered that day isn't counted
+ *    as saving, anything added for day s afterwards counts, and the target grows at the same daily pace.
  * The target is rounded to cents; difference = actual − rounded target, so the numbers on screen add up.
  */
 @Service
@@ -59,7 +61,8 @@ public class SavingsGoalService {
         }
         LocalDate today = LocalDate.now(clock);
         goalFor(user.getId(), today).ifPresent(running -> running.setStoppedOn(today));
-        goals.save(new SavingsGoal(user, monthlyAmount.setScale(2, RoundingMode.UNNECESSARY), today, length));
+        goals.save(new SavingsGoal(user, monthlyAmount.setScale(2, RoundingMode.UNNECESSARY), today, length,
+                balanceService.totalOn(user.getId(), today)));
         return summaryFor(user.getId(), today).orElseThrow();
     }
 
@@ -95,14 +98,12 @@ public class SavingsGoalService {
         int day = today.getDayOfMonth();
         int daysInMonth = today.lengthOfMonth();
         LocalDate start = goal.getStartDate();
-        boolean firstMonthMidway = start.getYear() == today.getYear()
-                && start.getMonth() == today.getMonth()
-                && start.getDayOfMonth() > 1;
+        boolean firstMonth = YearMonth.from(start).equals(YearMonth.from(today));
 
         BigDecimal base;
         int daysCounted;
-        if (firstMonthMidway) {
-            base = balanceService.balanceAsOf(userId, start);
+        if (firstMonth) {
+            base = balanceService.balanceAsOf(userId, start.minusDays(1)).add(goal.getStartDayTotal());
             daysCounted = day - start.getDayOfMonth();
         } else {
             base = balanceService.balanceAsOf(userId, today.withDayOfMonth(1).minusDays(1));

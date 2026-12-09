@@ -7,6 +7,7 @@ import com.mockbank.budget.domain.User;
 import com.mockbank.budget.repository.BalanceAdjustmentRepository;
 import com.mockbank.budget.repository.SavingsGoalRepository;
 import com.mockbank.budget.repository.UserRepository;
+import com.mockbank.budget.service.BalanceService;
 import com.mockbank.budget.service.GoalStatus;
 import com.mockbank.budget.service.SavingsGoalService;
 import com.mockbank.budget.service.SavingsGoalSummary;
@@ -37,6 +38,9 @@ class SavingsGoalServiceTest {
     private SavingsGoalService service;
 
     @Autowired
+    private BalanceService balances;
+
+    @Autowired
     private UserRepository users;
 
     @Autowired
@@ -56,11 +60,19 @@ class SavingsGoalServiceTest {
     }
 
     private void add(String date, String amount, AdjustmentType type) {
-        adjustments.save(new BalanceAdjustment(alice, LocalDate.parse(date), new BigDecimal(amount), type, true, "x"));
+        addAndKeep(date, amount, type);
     }
 
+    private BalanceAdjustment addAndKeep(String date, String amount, AdjustmentType type) {
+        return adjustments.save(
+                new BalanceAdjustment(alice, LocalDate.parse(date), new BigDecimal(amount), type, true, "x"));
+    }
+
+    /** Saves a goal the way setGoal does: the start day's entries so far are frozen into it. */
     private SavingsGoal goal(String startDate, String amount, int months) {
-        return goals.save(new SavingsGoal(alice, new BigDecimal(amount), LocalDate.parse(startDate), months));
+        LocalDate start = LocalDate.parse(startDate);
+        return goals.save(new SavingsGoal(alice, new BigDecimal(amount), start, months,
+                balances.totalOn(alice.getId(), start)));
     }
 
     private SavingsGoalSummary today() {
@@ -112,15 +124,115 @@ class SavingsGoalServiceTest {
     }
 
     @Test
-    void goalStartedOnTheFirstUsesTheNormalRule() {
-        add("2026-12-01", "1000", INCOME);
+    void goalSetOnTheFirstStartsFromThatDaysBalance() {
+        add("2026-12-01", "1000", INCOME); // a starting balance, dated the 1st
         goal("2026-12-01", "310.00", 12);
+
+        SavingsGoalSummary first = on("2026-12-01");
+        assertThat(first.target()).isEqualTo(money("1000.00"));
+        assertThat(first.status()).isEqualTo(GoalStatus.ON_TARGET);
+
+        SavingsGoalSummary s = today();
+        assertThat(s.target()).isEqualTo(money("1070.00")); // 0 + 1000 + 310 × 7/31
+        assertThat(s.difference()).isEqualTo(money("70.00")); // the $1,000 isn't counted as saving
+        assertThat(s.status()).isEqualTo(GoalStatus.OVER_BUDGET);
+    }
+
+    @Test
+    void expenseOnTheStartDayAfterTheGoalCounts() {
+        add("2026-12-08", "700", INCOME);
+        goal("2026-12-08", "310.00", 12);
+        add("2026-12-08", "50", EXPENSE);
 
         SavingsGoalSummary s = today();
 
-        assertThat(s.target()).isEqualTo(money("80.00")); // 0 + 310 × 8/31: the 1st's income counts as saving
-        assertThat(s.difference()).isEqualTo(money("920.00"));
+        assertThat(s.target()).isEqualTo(money("700.00"));
+        assertThat(s.difference()).isEqualTo(money("50.00"));
+        assertThat(s.status()).isEqualTo(GoalStatus.OVER_BUDGET);
+    }
+
+    @Test
+    void entryForAnEarlierDayAddedAfterTheGoalChangesNothing() {
+        add("2026-12-01", "1000", INCOME);
+        goal("2026-12-08", "310.00", 12);
+        add("2026-12-05", "50", EXPENSE);
+
+        SavingsGoalSummary s = today();
+
+        assertThat(s.target()).isEqualTo(money("950.00"));
+        assertThat(s.difference()).isEqualTo(money("0.00"));
+        assertThat(s.status()).isEqualTo(GoalStatus.ON_TARGET);
+    }
+
+    @Test
+    void deletingAnEarlierDaysEntryChangesNothing() {
+        BalanceAdjustment old = addAndKeep("2026-12-01", "1000", INCOME);
+        add("2026-12-02", "200", INCOME);
+        goal("2026-12-08", "310.00", 12);
+        adjustments.delete(old);
+
+        SavingsGoalSummary s = today();
+
+        assertThat(s.target()).isEqualTo(money("200.00"));
+        assertThat(s.status()).isEqualTo(GoalStatus.ON_TARGET);
+    }
+
+    @Test
+    void deletingAStartDayEntryCounts() {
+        add("2026-12-01", "1000", INCOME);
+        BalanceAdjustment sameDay = addAndKeep("2026-12-08", "100", EXPENSE);
+        goal("2026-12-08", "310.00", 12);
+        adjustments.delete(sameDay);
+
+        SavingsGoalSummary s = today();
+
+        assertThat(s.target()).isEqualTo(money("900.00"));
+        assertThat(s.difference()).isEqualTo(money("100.00"));
         assertThat(s.status()).isEqualTo(GoalStatus.UNDER_BUDGET);
+    }
+
+    @Test
+    void goalSetOnTheLastDayHandsOverToTheNormalRule() {
+        add("2026-11-10", "500", INCOME);
+        add("2026-11-30", "40", INCOME);
+        goal("2026-11-30", "310.00", 12);
+
+        SavingsGoalSummary lastDay = on("2026-11-30");
+        assertThat(lastDay.target()).isEqualTo(money("540.00"));
+        assertThat(lastDay.status()).isEqualTo(GoalStatus.ON_TARGET);
+
+        assertThat(on("2026-12-01").target()).isEqualTo(money("550.00")); // 540 + 310 × 1/31
+    }
+
+    @Test
+    void setGoalSavesTheStartDaysTotal() {
+        add("2026-12-07", "500", INCOME);
+        add("2026-12-08", "200", INCOME);
+        add("2026-12-08", "230", EXPENSE);
+        add("2026-12-09", "1000", INCOME);
+        User bob = users.save(new User("bob", "{noop}pw", "Bob", "Jones"));
+        adjustments.save(new BalanceAdjustment(bob, LocalDate.of(2026, 12, 8), money("999"), INCOME, true, "x"));
+
+        SavingsGoalSummary s = service.setGoal(alice, money("300"), money("12"));
+
+        SavingsGoal saved = goals.findByUserIdOrderByIdAsc(alice.getId()).get(0);
+        assertThat(saved.getStartDayTotal()).isEqualByComparingTo("-30.00");
+        assertThat(s.target()).isEqualTo(money("470.00"));
+        assertThat(s.status()).isEqualTo(GoalStatus.ON_TARGET);
+    }
+
+    @Test
+    void replacingLaterTheSameDaySavesTheNewTotal() {
+        add("2026-12-08", "700", INCOME);
+        service.setGoal(alice, money("300"), money("12"));
+        add("2026-12-08", "50", EXPENSE);
+
+        SavingsGoalSummary s = service.setGoal(alice, money("150"), money("6"));
+
+        assertThat(s.target()).isEqualTo(money("650.00"));
+        assertThat(s.status()).isEqualTo(GoalStatus.ON_TARGET);
+        assertThat(goals.findByUserIdOrderByIdAsc(alice.getId()).get(1).getStartDayTotal())
+                .isEqualByComparingTo("650.00");
     }
 
     @Test
@@ -226,7 +338,8 @@ class SavingsGoalServiceTest {
     @Test
     void anotherUsersGoalIsIgnored() {
         User bob = users.save(new User("bob", "{noop}pw", "Bob", "Jones"));
-        goals.save(new SavingsGoal(bob, new BigDecimal("100.00"), LocalDate.of(2026, 12, 1), 12));
+        goals.save(new SavingsGoal(bob, new BigDecimal("100.00"), LocalDate.of(2026, 12, 1), 12,
+                BigDecimal.ZERO.setScale(2)));
 
         assertThat(service.summaryFor(alice.getId())).isEmpty();
     }

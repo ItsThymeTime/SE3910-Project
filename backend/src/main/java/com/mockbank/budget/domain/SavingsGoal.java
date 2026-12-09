@@ -38,6 +38,13 @@ public class SavingsGoal {
     @Column(name = "start_date", nullable = false)
     private LocalDate startDate;
 
+    /**
+     * Income minus expense of the entries dated startDate, as they were when the goal was set. The first
+     * month's target starts from the balance before that day plus this, so entries added for that day later count.
+     */
+    @Column(name = "start_day_total", nullable = false, precision = 12, scale = 2)
+    private BigDecimal startDayTotal;
+
     /** How many months it runs, counting the month it was set (1-120). */
     @Column(nullable = false)
     private int months;
@@ -50,11 +57,13 @@ public class SavingsGoal {
         // for JPA
     }
 
-    public SavingsGoal(User user, BigDecimal monthlyAmount, LocalDate startDate, int months) {
+    public SavingsGoal(User user, BigDecimal monthlyAmount, LocalDate startDate, int months,
+                       BigDecimal startDayTotal) {
         this.user = user;
         this.monthlyAmount = monthlyAmount;
         this.startDate = startDate;
         this.months = months;
+        this.startDayTotal = startDayTotal;
     }
 
     /** The last month the goal covers: the start month plus months - 1. */
@@ -83,6 +92,10 @@ public class SavingsGoal {
 
     public LocalDate getStartDate() {
         return startDate;
+    }
+
+    public BigDecimal getStartDayTotal() {
+        return startDayTotal;
     }
 
     public int getMonths() {

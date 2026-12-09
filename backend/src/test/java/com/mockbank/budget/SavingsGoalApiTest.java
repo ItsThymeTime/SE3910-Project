@@ -112,6 +112,31 @@ class SavingsGoalApiTest {
     }
 
     @Test
+    void startingBalanceThenGoalOnTheSameDayIsOnTargetAndLaterSpendingCounts() throws Exception {
+        mvc.perform(post("/api/adjustments/starting-balance").with(csrf()).session(testSession)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"amount\":\"5000\"}"))
+                .andExpect(status().isCreated());
+        postGoal(testSession, "{\"monthlyAmount\":\"300\",\"months\":12}")
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.status").value("ON_TARGET"));
+        mvc.perform(get("/api/me").session(testSession))
+                .andExpect(jsonPath("$.savingsGoal.target").value("5000.00"))
+                .andExpect(jsonPath("$.savingsGoal.status").value("ON_TARGET"));
+
+        mvc.perform(post("/api/adjustments").with(csrf()).session(testSession)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"date\":\"2026-12-08\",\"amount\":\"200\",\"type\":\"EXPENSE\","
+                                + "\"planned\":false,\"description\":\"x\"}"))
+                .andExpect(status().isCreated());
+
+        mvc.perform(get("/api/me").session(testSession))
+                .andExpect(jsonPath("$.savingsGoal.target").value("5000.00"))
+                .andExpect(jsonPath("$.savingsGoal.difference").value("200.00"))
+                .andExpect(jsonPath("$.savingsGoal.status").value("OVER_BUDGET"));
+    }
+
+    @Test
     void settingAGoalNeedsAStartingBalance() throws Exception {
         postGoal(testSession, "{\"monthlyAmount\":\"300\",\"months\":12}")
                 .andExpect(status().isConflict())
