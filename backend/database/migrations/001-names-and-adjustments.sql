@@ -18,7 +18,15 @@ ALTER TABLE users
     ALTER COLUMN last_name DROP DEFAULT;
 
 -- 2. Label existing plain-text passwords for Spring Security (skips any already labelled, e.g. {noop} or {bcrypt}).
+-- This UPDATE filters on password, which isn't a key. MySQL Workbench turns on safe-update mode, which rejects
+-- that, so switch the mode off for this statement and restore it after. (The UPDATE above filters on username,
+-- a unique key, so safe-update mode allows it.)
+SET @saved_safe_updates = @@SESSION.sql_safe_updates;
+SET SESSION sql_safe_updates = 0;
+
 UPDATE users SET password = CONCAT('{noop}', password) WHERE password NOT LIKE '{%}%';
+
+SET SESSION sql_safe_updates = @saved_safe_updates;
 
 -- 3. Balance adjustments (same definition as setup.sql).
 CREATE TABLE IF NOT EXISTS balance_adjustments (
