@@ -553,6 +553,32 @@ test('removing a goal focuses the goal box', async () => {
   expect(within(goalRegion()).getByText('No savings goal')).toBeInTheDocument();
 });
 
+test('after setting a goal, the focused box describes the new goal', async () => {
+  getMe.mockResolvedValueOnce(demoUser).mockResolvedValue({ ...demoUser, savingsGoal: goal });
+  setSavingsGoal.mockResolvedValue(goal);
+  render(<App />);
+
+  fireEvent.click(await screen.findByRole('button', { name: 'Set savings goal' }));
+  saveGoal('Set savings goal', '300', '12');
+
+  await waitFor(() => expect(goalRegion()).toHaveFocus());
+  expect(goalRegion()).toHaveAccessibleDescription(
+    'Savings goal: $300.00 a month through November 2027 Target for today $1,663.60 On target'
+  );
+});
+
+test('after removing a goal, the focused box describes "No savings goal"', async () => {
+  getMe.mockResolvedValueOnce({ ...demoUser, savingsGoal: goal }).mockResolvedValue({ ...demoUser, savingsGoal: null });
+  removeSavingsGoal.mockResolvedValue(null);
+  render(<App />);
+
+  fireEvent.click(await screen.findByRole('button', { name: 'Remove goal' }));
+  fireEvent.click(within(screen.getByRole('dialog', { name: 'Remove savings goal' })).getByRole('button', { name: 'Remove' }));
+
+  await waitFor(() => expect(goalRegion()).toHaveFocus());
+  expect(goalRegion()).toHaveAccessibleDescription('No savings goal');
+});
+
 test('a remove that finds the goal already gone still focuses the goal box', async () => {
   getMe.mockResolvedValueOnce({ ...demoUser, savingsGoal: goal }).mockResolvedValue({ ...demoUser, savingsGoal: null });
   removeSavingsGoal.mockRejectedValue(new ApiError(404, "You don't have a savings goal"));

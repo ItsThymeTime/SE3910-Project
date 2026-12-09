@@ -85,3 +85,17 @@ test.each([
 
   expect(screen.getByRole('region', { name: 'Savings goal' })).toHaveAttribute('tabindex', '-1');
 });
+
+test.each([
+  {
+    layout: 'a goal',
+    props: { savingsGoal: goal },
+    expected: 'Savings goal: $300.00 a month through November 2027 Target for today $1,590.00 $73.60 under budget',
+  },
+  { layout: 'no goal, with entries', props: { savingsGoal: null, hasAdjustments: true }, expected: 'No savings goal' },
+  { layout: 'no goal, no entries', props: { savingsGoal: null, hasAdjustments: false }, expected: startingBalanceMessage },
+])("screen readers get the box's text as its description ($layout)", ({ props, expected }) => {
+  renderBox(props);
+
+  expect(screen.getByRole('region', { name: 'Savings goal' })).toHaveAccessibleDescription(expected);
+});
