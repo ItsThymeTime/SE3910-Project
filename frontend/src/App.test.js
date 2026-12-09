@@ -10,6 +10,9 @@ jest.mock('./services/authService');
 jest.mock('./services/adjustmentService');
 jest.mock('./services/savingsGoalService');
 
+// Matches a text line by everything it shows, even when part of it sits in a nested element.
+const line = (text) => (_, el) => el?.tagName === 'P' && el.textContent === text;
+
 const newUser = { username: 'testuser', firstName: 'Test', lastName: 'User', balance: '0.00', hasAdjustments: false };
 const demoUser = { username: 'demouser', firstName: 'Demo', lastName: 'User', balance: '1663.60', hasAdjustments: true };
 
@@ -431,7 +434,7 @@ test('setting a goal from the panel saves it and the refreshed balance shows the
   expect(setSavingsGoal).toHaveBeenCalledWith({ monthlyAmount: '300.00', months: 12 });
   expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   expect(within(panel()).getByText('On target')).toBeInTheDocument();
-  expect(within(panel()).getByText('Savings goal: $300.00 a month')).toBeInTheDocument();
+  expect(within(panel()).getByText(line('Savings goal: $300.00 a month'))).toBeInTheDocument();
 });
 
 test('Change goal opens the pop-up with the current goal line', async () => {
@@ -538,7 +541,7 @@ test('changing a goal focuses the goal box', async () => {
   saveGoal('Change savings goal', '150', '12');
 
   await waitFor(() => expect(goalRegion()).toHaveFocus());
-  expect(within(goalRegion()).getByText('Savings goal: $150.00 a month')).toBeInTheDocument();
+  expect(within(goalRegion()).getByText(line('Savings goal: $150.00 a month'))).toBeInTheDocument();
 });
 
 test('removing a goal focuses the goal box', async () => {
@@ -563,7 +566,7 @@ test('after setting a goal, the focused box describes the new goal', async () =>
 
   await waitFor(() => expect(goalRegion()).toHaveFocus());
   expect(goalRegion()).toHaveAccessibleDescription(
-    'Savings goal: $300.00 a month through November 2027 Target for today $1,663.60 On target'
+    '$300.00 a month through November 2027 Target for today $1,663.60 On target'
   );
 });
 

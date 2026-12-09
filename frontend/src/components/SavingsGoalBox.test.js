@@ -1,6 +1,9 @@
 import { render, screen, fireEvent } from '@testing-library/react';
 import SavingsGoalBox from './SavingsGoalBox';
 
+// Matches a text line by everything it shows, even when part of it sits in a nested element.
+const line = (text) => (_, el) => el?.tagName === 'P' && el.textContent === text;
+
 const goal = {
   monthlyAmount: '300.00',
   months: 12,
@@ -39,7 +42,7 @@ test('no goal and no entries: the starting-balance message and no button', () =>
 test('a goal shows its amount, through month, and target', () => {
   renderBox({ savingsGoal: goal });
 
-  expect(screen.getByText('Savings goal: $300.00 a month')).toBeInTheDocument();
+  expect(screen.getByText(line('Savings goal: $300.00 a month'))).toBeInTheDocument();
   expect(screen.getByText('through November 2027')).toBeInTheDocument();
   expect(screen.getByText('Target for today')).toBeInTheDocument();
   expect(screen.getByText('$1,590.00')).toBeInTheDocument();
@@ -71,7 +74,7 @@ test('Change goal calls onSet and Remove goal calls onRemove', () => {
 test('a running goal still shows when there are no entries', () => {
   renderBox({ savingsGoal: goal, hasAdjustments: false });
 
-  expect(screen.getByText('Savings goal: $300.00 a month')).toBeInTheDocument();
+  expect(screen.getByText(line('Savings goal: $300.00 a month'))).toBeInTheDocument();
   expect(screen.getByRole('button', { name: 'Remove goal' })).toBeInTheDocument();
   expect(screen.queryByText(startingBalanceMessage)).not.toBeInTheDocument();
 });
@@ -90,7 +93,7 @@ test.each([
   {
     layout: 'a goal',
     props: { savingsGoal: goal },
-    expected: 'Savings goal: $300.00 a month through November 2027 Target for today $1,590.00 $73.60 under budget',
+    expected: '$300.00 a month through November 2027 Target for today $1,590.00 $73.60 under budget',
   },
   { layout: 'no goal, with entries', props: { savingsGoal: null, hasAdjustments: true }, expected: 'No savings goal' },
   { layout: 'no goal, no entries', props: { savingsGoal: null, hasAdjustments: false }, expected: startingBalanceMessage },

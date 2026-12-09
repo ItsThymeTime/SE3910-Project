@@ -15,8 +15,9 @@ const STATUS = {
  * entry (a starting balance); a running goal is always shown.
  * ref points at the box in every layout; tabIndex -1 lets the page move focus here after a goal pop-up
  * without making the box a Tab stop.
- * The box's text lines (not its buttons) are its aria-describedby description, so a screen reader that
- * lands on it reads the goal, target and status (or the empty message) after "Savings goal, region".
+ * The box's text lines (not its buttons, and not the "Savings goal:" that repeats its label) are its
+ * aria-describedby description, so a screen reader that lands on it reads the goal, target and status
+ * (or the empty message) after "Savings goal, region".
  */
 function SavingsGoalBox({ savingsGoal, hasAdjustments, onSet, onRemove, ref }) {
   const id = useId(); // before any return, so the hooks run the same way in every layout
@@ -59,8 +60,8 @@ function SavingsGoalBox({ savingsGoal, hasAdjustments, onSet, onRemove, ref }) {
       ref={ref}
       tabIndex={-1}
     >
-      <p className="goal-box-amount" id={ids.amount}>
-        Savings goal: {formatMoney(savingsGoal.monthlyAmount)} a month
+      <p className="goal-box-amount">
+        Savings goal: <span id={ids.amount}>{formatMoney(savingsGoal.monthlyAmount)} a month</span>
       </p>
       <p className="goal-box-through" id={ids.through}>
         through {formatYearMonth(savingsGoal.lastMonth)}
