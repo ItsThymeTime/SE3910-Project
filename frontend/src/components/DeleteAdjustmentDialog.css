@@ -1,0 +1,84 @@
+/* The three-step delete pop-up. Field styles match the add pop-up; the summary reuses the day pop-up's row. */
+
+.delete-form {
+  display: flex;
+  flex-direction: column;
+}
+
+.delete-form > label {
+  font-size: 0.9rem;
+  font-weight: 600;
+  margin: 12px 0 4px;
+}
+
+.delete-intro {
+  margin: 0;
+  color: #5b6877;
+  font-size: 0.95rem;
+}
+
+.delete-form select,
+.delete-form input[type='text'] {
+  font: inherit;
+  font-size: 1rem;
+  padding: 8px 10px;
+  border: 1px solid #b9c2cc;
+  border-radius: 4px;
+  background: #fff;
+}
+
+.delete-form select:focus,
+.delete-form input:focus {
+  outline: 2px solid #006648;
+  outline-offset: 1px;
+}
+
+.delete-summary {
+  margin-top: 14px;
+  padding: 10px 12px;
+  border: 1px solid #e3e8ec;
+  border-radius: 6px;
+  background: #f7f9fa;
+}
+
+.delete-no-choice {
+  margin: 14px 0 0;
+  color: #5b6877;
+  font-size: 0.9rem;
+}
+
+.delete-warning {
+  margin: 12px 0 0;
+  color: #c0392b;
+  font-weight: 600;
+  font-size: 0.95rem;
+}
+
+.delete-error {
+  margin: 12px 0 0;
+  color: #b3261e;
+  font-size: 0.9rem;
+}
+
+.delete-missing {
+  margin: 0 0 12px;
+}
+
+.delete-done {
+  margin: 0;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+/* "Delete entry" on step 2: a solid red button. */
+.modal-button.delete-danger {
+  background: #c0392b;
+}
+
+.modal-button.delete-danger:hover:not(:disabled) {
+  background: #962d22;
+}
+
+.modal-button.delete-danger:focus-visible {
+  outline-color: #c0392b;
+}
