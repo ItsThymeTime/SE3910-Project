@@ -125,11 +125,21 @@ const LAST_ALLOWED_DATE = '2100-12-31';
  * Returns the message to show, or null when the date is a real day between 2000 and 2100.
  */
 export function dateKeyError(key) {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(key) || toDateKey(parseDateKey(key)) !== key) {
+  // Date pickers allow 4-6 digit years (e.g. a typo like 0202 or 20266), so accept those here and
+  // let the range check below give the helpful message. new Date() isn't used: it maps years 0-99
+  // to 1900-1999.
+  const match = /^(\d{4,6})-(\d{2})-(\d{2})$/.exec(key);
+  if (!match) {
     return 'Enter a date';
   }
-  // Keys in YYYY-MM-DD form sort the same way as the dates they name.
-  if (key < FIRST_ALLOWED_DATE || key > LAST_ALLOWED_DATE) {
+  const [year, month, day] = match.slice(1).map(Number);
+  const isLeapYear = (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
+  const daysInMonth = [31, isLeapYear ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1];
+  if (!daysInMonth || day < 1 || day > daysInMonth) {
+    return 'Enter a date';
+  }
+  // Four-digit keys in YYYY-MM-DD form sort the same way as the dates they name.
+  if (match[1].length !== 4 || key < FIRST_ALLOWED_DATE || key > LAST_ALLOWED_DATE) {
     return 'Enter a date between 2000 and 2100';
   }
   return null;

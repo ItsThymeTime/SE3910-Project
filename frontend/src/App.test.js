@@ -268,3 +268,32 @@ test("Cancel from the panel's form returns to the calendar", async () => {
 
   expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
 });
+
+test('the day pop-up lists the new entry right after Confirm, before the month finishes reloading', async () => {
+  getMe.mockResolvedValue(demoUser);
+  render(<App />);
+  const form = await openDayThree();
+  const groceries = { id: 52, date: '2026-12-03', amount: '75.00', type: 'EXPENSE', planned: false, description: 'Groceries' };
+  addAdjustment.mockResolvedValue(groceries);
+  getMonth.mockReturnValue(new Promise(() => {})); // the reload never finishes
+
+  fillAddForm(form, { amount: '75', description: 'Groceries', type: 'Expense', timing: 'Unplanned' });
+  confirmEntry();
+
+  const day = await screen.findByRole('dialog', { name: 'Thursday, December 3, 2026' });
+  expect(within(day).getByText('Groceries')).toBeInTheDocument();
+  expect(within(day).queryByText('No income or expenses on this day.')).not.toBeInTheDocument();
+});
+
+test('while a pop-up is open the page behind it is inert, so keyboard focus cannot open a second one', async () => {
+  getMe.mockResolvedValue(demoUser);
+  render(<App />);
+  const panelButton = await screen.findByRole('button', { name: 'Add income/expense' });
+  expect(panelButton.closest('[inert]')).toBeNull();
+
+  fireEvent.click(screen.getByRole('button', { name: 'December 3, no balance changes' }));
+
+  expect(panelButton.closest('[inert]')).not.toBeNull();
+  expect(screen.getByRole('button', { name: 'December 4, no balance changes' }).closest('[inert]')).not.toBeNull();
+  expect(within(screen.getByRole('dialog')).getByRole('button', { name: 'Close' }).closest('[inert]')).toBeNull();
+});

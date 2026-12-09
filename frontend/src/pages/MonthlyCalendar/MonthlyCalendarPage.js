@@ -91,18 +91,27 @@ function MonthlyCalendarPage({ me, onLogout, onMeChanged, onSessionExpired }) {
     }
   }
 
-  function handleAdjustmentSaved() {
+  function handleAdjustmentSaved(saved) {
     onMeChanged(); // new balance
+    // Show the new entry straight away if it's in the month on screen (so the day pop-up never
+    // briefly says the day is empty); the reload below then replaces the list with the server's.
+    const shownPrefix = `${shown.year}-${String(shown.month).padStart(2, '0')}-`;
+    if (saved?.date?.startsWith(shownPrefix)) {
+      setAdjustments((list) => [...list, saved]);
+    }
     setReloadCount((count) => count + 1); // new markers; the calendar stays on the month being viewed
     finishAdding();
   }
 
   const adjustmentsByDate = groupByDate(adjustments);
   const showStartingBalance = !me.hasAdjustments && !skipped;
+  // While any pop-up is open the page behind it is inert: it can't be clicked or reached with Tab,
+  // so keyboard users can't open a second pop-up underneath the first.
+  const popupOpen = showStartingBalance || selectedDay !== null || adding !== null;
 
   return (
     <div className="calendar-layout">
-      <main className="calendar-main">
+      <main className="calendar-main" inert={popupOpen}>
         {loadError && (
           <p className="calendar-error" role="alert">
             {loadError}
@@ -119,7 +128,7 @@ function MonthlyCalendarPage({ me, onLogout, onMeChanged, onSessionExpired }) {
         />
       </main>
 
-      <aside className="calendar-panel">
+      <aside className="calendar-panel" inert={popupOpen}>
         <h1>
           Welcome, {me.firstName} {me.lastName}
         </h1>
