@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import AddAdjustmentDialog from '../../components/AddAdjustmentDialog';
 import CalendarGrid from '../../components/CalendarGrid';
 import DayDetailsDialog from '../../components/DayDetailsDialog';
+import DeleteAdjustmentDialog from '../../components/DeleteAdjustmentDialog';
 import StartingBalanceDialog from '../../components/StartingBalanceDialog';
 import { getMonth } from '../../services/adjustmentService';
 import { ApiError } from '../../services/apiClient';
@@ -15,7 +16,8 @@ export const SKIP_KEY = 'startingBalanceSkipped';
 /**
  * The main page after login: the month calendar on the left two-thirds, and a panel on the right
  * with the welcome message, the current balance, "Add income/expense" and Log out.
- * Only one pop-up shows at a time: the starting balance, a day's details, or the add pop-up.
+ * Only one pop-up shows at a time: the starting balance, a day's details, the add pop-up, or the
+ * delete pop-up (opened from a day with entries).
  * me = { username, firstName, lastName, balance: "1663.60", hasAdjustments }
  */
 function MonthlyCalendarPage({ me, onLogout, onMeChanged, onSessionExpired }) {
@@ -27,6 +29,7 @@ function MonthlyCalendarPage({ me, onLogout, onMeChanged, onSessionExpired }) {
   const [reloadCount, setReloadCount] = useState(0);
   const [selectedDay, setSelectedDay] = useState(null);
   const [adding, setAdding] = useState(null); // null, or { date: 'YYYY-MM-DD', returnToDay: 'YYYY-MM-DD' | null }
+  const [deletingDay, setDeletingDay] = useState(null); // null, or the 'YYYY-MM-DD' whose entry is being deleted
   const [skipped, setSkipped] = useState(() => sessionStorage.getItem(SKIP_KEY) === 'true');
 
   useEffect(() => {
@@ -62,9 +65,14 @@ function MonthlyCalendarPage({ me, onLogout, onMeChanged, onSessionExpired }) {
     });
   }
 
-  function handleSkip() {
+  // Hides the starting-balance pop-up until the next login (App clears the flag on login and logout).
+  function skipStartingBalance() {
     sessionStorage.setItem(SKIP_KEY, 'true');
     setSkipped(true);
+  }
+
+  function handleSkip() {
+    skipStartingBalance();
   }
 
   function handleStartingBalanceSaved() {
@@ -103,11 +111,44 @@ function MonthlyCalendarPage({ me, onLogout, onMeChanged, onSessionExpired }) {
     finishAdding();
   }
 
+  // The delete pop-up: opened from a day's pop-up. Cancel on its first step goes back to that day;
+  // OK at the end goes back to the calendar.
+  function openDeleteFromDay() {
+    setDeletingDay(selectedDay);
+    setSelectedDay(null); // one pop-up at a time
+  }
+
+  function backFromDelete() {
+    const day = deletingDay;
+    setDeletingDay(null);
+    setSelectedDay(day);
+  }
+
+  function finishDeleting() {
+    setDeletingDay(null);
+  }
+
+  function handleAdjustmentDeleted(deleted) {
+    // First: a user who deletes entries is tidying up, not starting over, so the starting-balance
+    // pop-up must not appear when the refreshed balance reports "no entries" (until the next login).
+    skipStartingBalance();
+    setAdjustments((list) => list.filter((adjustment) => adjustment.id !== deleted.id)); // marker goes at once
+    onMeChanged(); // new balance
+    setReloadCount((count) => count + 1); // the server's list; the calendar stays on this month
+  }
+
+  // The entry was already gone (e.g. deleted in another tab): refresh what the page shows.
+  function handleEntryMissing() {
+    skipStartingBalance();
+    onMeChanged();
+    setReloadCount((count) => count + 1);
+  }
+
   const adjustmentsByDate = groupByDate(adjustments);
   const showStartingBalance = !me.hasAdjustments && !skipped;
   // While any pop-up is open the page behind it is inert: it can't be clicked or reached with Tab,
   // so keyboard users can't open a second pop-up underneath the first.
-  const popupOpen = showStartingBalance || selectedDay !== null || adding !== null;
+  const popupOpen = showStartingBalance || selectedDay !== null || adding !== null || deletingDay !== null;
 
   return (
     <div className="calendar-layout">
@@ -152,6 +193,18 @@ function MonthlyCalendarPage({ me, onLogout, onMeChanged, onSessionExpired }) {
           adjustments={adjustmentsByDate[selectedDay] ?? []}
           onClose={() => setSelectedDay(null)}
           onAdd={openAddFromDay}
+          onDelete={openDeleteFromDay}
+        />
+      )}
+      {deletingDay && (
+        <DeleteAdjustmentDialog
+          dateKey={deletingDay}
+          adjustments={adjustmentsByDate[deletingDay] ?? []}
+          onDeleted={handleAdjustmentDeleted}
+          onEntryMissing={handleEntryMissing}
+          onBack={backFromDelete}
+          onDone={finishDeleting}
+          onSessionExpired={onSessionExpired}
         />
       )}
       {adding && (

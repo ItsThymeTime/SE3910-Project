@@ -1,7 +1,7 @@
 import { render, screen, fireEvent, within, waitFor } from '@testing-library/react';
 import App from './App';
 import { getMe, login, logout } from './services/authService';
-import { addAdjustment, getMonth, saveStartingBalance } from './services/adjustmentService';
+import { addAdjustment, deleteAdjustment, getMonth, saveStartingBalance } from './services/adjustmentService';
 import { ApiError } from './services/apiClient';
 
 // Replace the real backend calls with fakes we control.
@@ -296,4 +296,106 @@ test('while a pop-up is open the page behind it is inert, so keyboard focus cann
   expect(panelButton.closest('[inert]')).not.toBeNull();
   expect(screen.getByRole('button', { name: 'December 4, no balance changes' }).closest('[inert]')).not.toBeNull();
   expect(within(screen.getByRole('dialog')).getByRole('button', { name: 'Close' }).closest('[inert]')).toBeNull();
+});
+
+// ----- Deleting an entry from a day's pop-up -----
+
+async function openDecemberFirst(count) {
+  fireEvent.click(await screen.findByRole('button', { name: `December 1, ${count}` }));
+  return screen.getByRole('dialog', { name: 'Tuesday, December 1, 2026' });
+}
+
+function deleteViaPopup(entryId) {
+  fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Delete entry' }));
+  const pick = screen.getByRole('dialog', { name: 'Delete an entry' });
+  fireEvent.change(within(pick).getByLabelText('Entry'), { target: { value: String(entryId) } });
+  fireEvent.click(within(pick).getByRole('button', { name: 'Delete' }));
+  const confirm = screen.getByRole('dialog', { name: 'Confirm deletion' });
+  fireEvent.change(within(confirm).getByLabelText('Type DELETE to confirm'), { target: { value: 'DELETE' } });
+  fireEvent.click(within(confirm).getByRole('button', { name: 'Delete entry' }));
+}
+
+test('deleting from a day: OK returns to the calendar on the same month, with the marker gone and the balance refreshed', async () => {
+  getMe.mockResolvedValueOnce(demoUser).mockResolvedValue({ ...demoUser, balance: '2613.60' });
+  getMonth.mockResolvedValueOnce(decemberAdjustments).mockResolvedValue([decemberAdjustments[0]]);
+  deleteAdjustment.mockResolvedValue(null);
+  render(<App />);
+  await openDecemberFirst('2 balance changes');
+
+  deleteViaPopup(2);
+
+  const done = await screen.findByRole('dialog', { name: 'Entry deleted' });
+  expect(deleteAdjustment).toHaveBeenCalledWith(2);
+  fireEvent.click(within(done).getByRole('button', { name: 'OK' }));
+
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  expect(screen.getByRole('heading', { name: 'December 2026' })).toBeInTheDocument();
+  expect(await screen.findByRole('button', { name: 'December 1, 1 balance change' })).toBeInTheDocument();
+  expect(await screen.findByText('$2,613.60')).toBeInTheDocument();
+});
+
+test("Cancel on step 1 returns to that day's pop-up", async () => {
+  getMe.mockResolvedValue(demoUser);
+  getMonth.mockResolvedValue(decemberAdjustments);
+  render(<App />);
+  const day = await openDecemberFirst('2 balance changes');
+
+  fireEvent.click(within(day).getByRole('button', { name: 'Delete entry' }));
+  fireEvent.click(within(screen.getByRole('dialog', { name: 'Delete an entry' })).getByRole('button', { name: 'Cancel' }));
+
+  expect(screen.getByRole('dialog', { name: 'Tuesday, December 1, 2026' })).toBeInTheDocument();
+});
+
+test('deleting the last entry does not bring back the starting-balance pop-up until the next login', async () => {
+  getMe.mockResolvedValueOnce(demoUser).mockResolvedValue({ ...demoUser, balance: '0.00', hasAdjustments: false });
+  getMonth.mockResolvedValueOnce([decemberAdjustments[0]]).mockResolvedValue([]);
+  deleteAdjustment.mockResolvedValue(null);
+  render(<App />);
+  await openDecemberFirst('1 balance change');
+
+  deleteViaPopup(1);
+  const done = await screen.findByRole('dialog', { name: 'Entry deleted' });
+  await waitFor(() => expect(getMe).toHaveBeenCalledTimes(2));
+  fireEvent.click(within(done).getByRole('button', { name: 'OK' }));
+
+  expect(await screen.findByRole('button', { name: 'December 1, no balance changes' })).toBeInTheDocument();
+  expect(screen.queryByRole('dialog', { name: 'Set your starting balance' })).not.toBeInTheDocument();
+
+  fireEvent.click(screen.getByRole('button', { name: 'Log out' }));
+  await screen.findByRole('heading', { name: 'Bank of SE3910' });
+  await logInAs(newUser);
+
+  expect(await screen.findByRole('dialog', { name: 'Set your starting balance' })).toBeInTheDocument();
+});
+
+test('a 404 reloads the month and the balance', async () => {
+  getMe.mockResolvedValue(demoUser);
+  getMonth.mockResolvedValue(decemberAdjustments);
+  deleteAdjustment.mockRejectedValue(new ApiError(404, 'This entry no longer exists'));
+  render(<App />);
+  await openDecemberFirst('2 balance changes');
+  const monthCalls = getMonth.mock.calls.length;
+  const meCalls = getMe.mock.calls.length;
+
+  deleteViaPopup(2);
+
+  expect(await screen.findByRole('alert')).toHaveTextContent(
+    'This entry no longer exists. It may have been deleted already.'
+  );
+  await waitFor(() => expect(getMonth).toHaveBeenCalledTimes(monthCalls + 1));
+  expect(getMe).toHaveBeenCalledTimes(meCalls + 1);
+  expect(screen.queryByRole('dialog', { name: 'Set your starting balance' })).not.toBeInTheDocument();
+});
+
+test('while the delete pop-up is open, the page behind it is inert', async () => {
+  getMe.mockResolvedValue(demoUser);
+  getMonth.mockResolvedValue(decemberAdjustments);
+  render(<App />);
+  const day = await openDecemberFirst('2 balance changes');
+
+  fireEvent.click(within(day).getByRole('button', { name: 'Delete entry' }));
+
+  const pick = screen.getByRole('dialog', { name: 'Delete an entry' });
+  expect(screen.getByRole('button', { name: 'Add income/expense' }).closest('[inert]')).not.toBeNull();
+  expect(within(pick).getByRole('button', { name: 'Cancel' }).closest('[inert]')).toBeNull();
 });
