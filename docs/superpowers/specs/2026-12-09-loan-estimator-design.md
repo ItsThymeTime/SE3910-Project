@@ -101,15 +101,15 @@ What matters to the user:
 
 Request body (my call on names):
 ```json
-{ "amount": 5000.00, "months": 36, "rate": 7.5 }
+{ "loanAmount": 5000.00, "termMonths": 36, "interestRate": 7.5 }
 ```
 
 **Input limits (my calls; the backend enforces them and answers 400 with `{"message": ...}`):**
-- `amount`: $0.01 to $1,000,000.00, at most 2 decimal places.
-- `months`: a whole number from 1 to 360.
-- `rate`: yearly percentage from 0 to 100, at most 3 decimal places (e.g. 7.125).
+- `loanAmount`: $0.01 to $1,000,000.00, at most 2 decimal places.
+- `termMonths`: a whole number from 1 to 360.
+- `interestRate`: yearly percentage from 0 to 100, at most 3 decimal places (e.g. 7.125).
 - Missing or unreadable values get the same kind of message (e.g. "Loan amount must be a number"), through `ApiExceptionHandler` like the existing fields.
-- **Watch out:** `ApiExceptionHandler` picks its unreadable-value message by field name alone, and `amount` and `months` already map to the savings goal's messages ("Enter a length from 1 to 120 months"). The loan request must get its own messages, for example by telling the two request types apart or by handling the loan request's errors separately, and a test must pin that an unreadable loan term gets the loan message.
+- **Watch out:** `ApiExceptionHandler` picks its unreadable-value message by field name alone, and `amount` and `months` already map to the savings goal's messages ("Enter a length from 1 to 120 months"). So the loan request uses its own field names (`loanAmount`, `termMonths`, `interestRate`), each mapped to its own message, and a test pins that an unreadable loan term gets the loan message.
 
 **Monthly payment (my calls):**
 - Monthly rate r = rate ÷ 12 ÷ 100.
@@ -121,18 +121,18 @@ Request body (my call on names):
 
 **Savings goal:** the goal in force today, its monthly amount, the same goal `/api/me` reports as `savingsGoal`. No goal in force today means no goal comparison.
 
-**Advice (user-approved wording, no check marks).** S = this month's savings, P = payment, A = S − P (savings after the payment), G = goal. Money is formatted like the rest of the app ("$1,234.56"); a negative amount is written "−$X" with the amount shown positive. Meeting the goal exactly (A = G) counts as meeting it, like "On target".
+**Advice (user-approved wording, no check marks).** S = this month's savings, P = payment, A = S − P (savings after the payment), G = goal. Money is formatted like the rest of the app ("$1,234.56"); a negative amount is written "-$X" (an ordinary hyphen, the way the app's money format already shows negatives). Meeting the goal exactly (A = G) counts as meeting it, like "On target".
 
 | Code (my call) | When | Level | Message |
 |---|---|---|---|
 | `MEETS_GOAL` | goal, A ≥ G | good | You'd still meet your savings goal. You'd save $A this month, $(A−G) more than your $G goal. |
 | `BELOW_GOAL` | goal, S ≥ G, 0 ≤ A < G | warning | This loan would drop your savings this month to $A, $(G−A) below your $G savings goal. |
-| `BELOW_ZERO` | goal, S ≥ G, A < 0 | warning | This loan would drop your savings this month below zero, to −$(−A). That's $(G−A) below your $G savings goal. |
+| `BELOW_ZERO` | goal, S ≥ G, A < 0 | warning | This loan would drop your savings this month below zero, to -$(−A). That's $(G−A) below your $G savings goal. |
 | `ALREADY_BELOW_GOAL` | goal, 0 ≤ S < G, A ≥ 0 | warning | You're already $(G−S) below your $G savings goal this month. This loan would put you $P further below. |
-| `ALREADY_BELOW_GOAL_NOW_BELOW_ZERO` | goal, 0 ≤ S < G, A < 0 | warning | You're already $(G−S) below your $G savings goal this month. This loan would put you $P further below, and below zero, to −$(−A). |
-| `ALREADY_BELOW_ZERO` | S < 0 (goal or not) | warning | Your savings this month are already below zero, at −$(−S). This loan would put you $P further below zero. |
+| `ALREADY_BELOW_GOAL_NOW_BELOW_ZERO` | goal, 0 ≤ S < G, A < 0 | warning | You're already $(G−S) below your $G savings goal this month. This loan would put you $P further below, and below zero, to -$(−A). |
+| `ALREADY_BELOW_ZERO` | S < 0 (goal or not) | warning | Your savings this month are already below zero, at -$(−S). This loan would put you $P further below zero. |
 | `STILL_SAVING` | no goal, A ≥ 0 | good | You'd still save $A this month. |
-| `NO_GOAL_BELOW_ZERO` | no goal, S ≥ 0, A < 0 | warning | This loan would drop your savings this month below zero, to −$(−A). |
+| `NO_GOAL_BELOW_ZERO` | no goal, S ≥ 0, A < 0 | warning | This loan would drop your savings this month below zero, to -$(−A). |
 
 *My call:* the backend writes the finished message as well as the code, so the browser does no subtraction. The code is there for tests and for choosing the colour.
 
