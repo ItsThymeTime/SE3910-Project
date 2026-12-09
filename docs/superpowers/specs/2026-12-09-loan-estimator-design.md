@@ -61,6 +61,7 @@ What matters to the user:
 
 **What happens when the flagged entry is deleted** (user picked A):
 - **A. The flag never moves (chosen).** The user simply has no starting balance any more; later incomes all count as savings.
+- **Refined by the user:** the flag is handed out again only when the current balance hits $0, and (user picked B) only when a delete brings it there, not spending.
 - *Considered:* moving the flag to the next earliest income, or to the next income entered (both risk leaving a paycheck out of savings).
 
 **Advice when savings are already below the goal or zero** (user picked B):
@@ -72,24 +73,27 @@ What matters to the user:
 ### 1. Starting-balance flag (backend and database)
 
 **Rules (user decisions unless marked):**
-- An entry is flagged `starting_balance = true` when it is **the first income the user ever enters**: first by when it was entered, not by its date; planned or unplanned; any description. Expenses are never flagged; if the user's first entry is an expense, the flag goes to the first income after it.
-- **The flag never moves.** Deleting the flagged entry leaves the user with no flagged entry, and later incomes are never flagged, even if the user then has no incomes at all.
-- *My call:* an entry made through the **starting-balance pop-up** (`addStartingBalance`) is **always** flagged. That pop-up can come back at the next login after every entry is deleted, and what the user types there is their starting balance by definition.
-- *My call:* to know a flag was ever given out, **`users` gets a column `first_income_recorded`** (boolean). Adding the first income sets it; flagging only happens while it is false (or through the starting-balance pop-up).
+- Each user has a **"waiting for a starting balance" marker**. A new user starts with it on.
+- When the user enters an **income while the marker is on**, that income is flagged `starting_balance = true` and the marker turns off. Planned or unplanned, any description, any date. Expenses are never flagged and don't touch the marker, so if a new user's first entry is an expense, the first income after it is still flagged.
+- *My call:* an entry made through the **starting-balance pop-up** (`addStartingBalance`) is **always** flagged and turns the marker off. What the user types there is their starting balance by definition.
+- **The flag never moves on its own.** Deleting the flagged entry just removes it; no other entry is flagged.
+- **The flag is handed out again only when a delete leaves the user's current balance at exactly $0.00.** "Current balance" is the panel's figure: entries dated today or earlier. Such a delete turns the marker on, so the next income becomes the new starting balance. Reaching $0 by spending never turns the marker on: a paycheck after spending down to $0 counts as savings.
+- *My call:* the check is made after every delete, whichever entry was deleted. So deleting, for example, a future-dated entry while the current balance already sits at $0 also turns the marker on. It's rare, and it follows the user's rule as stated.
+- *My call:* **one flag at a time.** When a new starting balance is flagged, any older flagged entry of the user's that still exists loses its flag.
 
 **Schema (MySQL uses `ddl-auto=validate`, so this ships as a migration):**
 - `balance_adjustments.starting_balance BOOLEAN NOT NULL` (default false).
-- `users.first_income_recorded BOOLEAN NOT NULL` (default false).
+- `users.awaiting_starting_balance BOOLEAN NOT NULL` (default true, so a user added by SQL starts waiting).
 - **`backend/database/migrations/004-starting-balance-flag.sql`**:
-  - adds both columns with `DEFAULT FALSE`;
-  - back-fills: for each user, the `INCOME` row with the **lowest id** gets `starting_balance = TRUE`, and every user with at least one income gets `first_income_recorded = TRUE`;
+  - adds `starting_balance` with `DEFAULT FALSE` and `awaiting_starting_balance` with `DEFAULT TRUE`;
+  - back-fills: for each user, the `INCOME` row with the **lowest id** gets `starting_balance = TRUE`, and every user with at least one income gets `awaiting_starting_balance = FALSE`;
   - wraps its UPDATEs in the same save/restore of `sql_safe_updates` as migrations 001 and 003, so it runs under Workbench's safe-update mode.
-  - For demouser this flags the "Starting balance" entry; testuser has no entries, so nothing changes for them.
+  - For demouser this flags the "Starting balance" entry; testuser has no entries, so they stay waiting.
   - **Preview first (user decision).** The lowest-id rule is only right if the user's real starting balance hasn't been deleted; otherwise it flags their first paycheck. So the script's header carries a read-only `SELECT` listing, for each user, the entry 004 would flag (id, date, amount, description), with a note to run it first and check the list. Before running 004 on the user's `budget_app`, run that preview and show them the list; run 004 only with their OK.
-- `setup.sql` creates both columns; `seed-demo-data.sql` inserts demouser's starting balance with `starting_balance = TRUE` and sets demouser's `first_income_recorded = TRUE`. The seed's header says to run 004 first, the way 002's header names 003.
+- `setup.sql` creates both columns; `seed-demo-data.sql` inserts demouser's starting balance with `starting_balance = TRUE` and sets demouser's `awaiting_starting_balance = FALSE`. The seed's header says to run 004 first, the way 002's header names 003.
 - Running 004 on the user's `budget_app` needs their OK first.
 
-**Code:** `BalanceAdjustment` gets the `startingBalance` field; `User` gets `firstIncomeRecorded`. `BalanceService.addAdjustment` and `addStartingBalance` apply the rules above in the same transaction that saves the entry. Delete is unchanged (it never touches `first_income_recorded`).
+**Code:** `BalanceAdjustment` gets the `startingBalance` field; `User` gets `awaitingStartingBalance` (true for a new `User`). `BalanceService.addAdjustment`, `addStartingBalance` and `deleteAdjustment` apply the rules above in the same transaction that saves or deletes the entry.
 
 ### 2. Loan estimate (backend)
 
