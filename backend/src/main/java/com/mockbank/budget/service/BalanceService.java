@@ -112,7 +112,8 @@ public class BalanceService {
     }
 
     /** More than $0.00, at most 2 decimal places, and small enough for DECIMAL(12,2). */
-    private void checkAmount(BigDecimal amount, String notPositiveMessage) {
+    /** The rules every money amount follows (also used for savings goals). */
+    void checkAmount(BigDecimal amount, String notPositiveMessage) {
         if (amount == null || amount.signum() <= 0) {
             throw new IllegalArgumentException(notPositiveMessage);
         }

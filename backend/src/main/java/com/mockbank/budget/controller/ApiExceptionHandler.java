@@ -2,6 +2,9 @@ package com.mockbank.budget.controller;
 
 import com.fasterxml.jackson.databind.JsonMappingException;
 import com.mockbank.budget.service.AdjustmentNotFoundException;
+import com.mockbank.budget.service.NoStartingBalanceException;
+import com.mockbank.budget.service.SavingsGoalNotFoundException;
+import com.mockbank.budget.service.SavingsGoalService;
 import com.mockbank.budget.service.StartingBalanceAlreadySetException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.converter.HttpMessageNotReadableException;
@@ -28,6 +31,18 @@ public class ApiExceptionHandler {
     @ExceptionHandler(StartingBalanceAlreadySetException.class)
     @ResponseStatus(HttpStatus.CONFLICT)
     public ErrorResponse conflict(StartingBalanceAlreadySetException e) {
+        return new ErrorResponse(e.getMessage());
+    }
+
+    @ExceptionHandler(NoStartingBalanceException.class)
+    @ResponseStatus(HttpStatus.CONFLICT)
+    public ErrorResponse noStartingBalance(NoStartingBalanceException e) {
+        return new ErrorResponse(e.getMessage());
+    }
+
+    @ExceptionHandler(SavingsGoalNotFoundException.class)
+    @ResponseStatus(HttpStatus.NOT_FOUND)
+    public ErrorResponse noSavingsGoal(SavingsGoalNotFoundException e) {
         return new ErrorResponse(e.getMessage());
     }
 
@@ -63,7 +78,8 @@ public class ApiExceptionHandler {
             field = name == null ? "" : name;
         }
         return new ErrorResponse(switch (field) {
-            case "amount" -> "Amount must be a number";
+            case "amount", "monthlyAmount" -> "Amount must be a number";
+            case "months" -> SavingsGoalService.MONTHS_MESSAGE;
             case "date" -> "Enter a date";
             case "type" -> "Choose Income or Expense";
             case "planned" -> "Choose Planned or Unplanned";

@@ -1,6 +1,7 @@
 package com.mockbank.budget.service;
 
 import com.mockbank.budget.domain.SavingsGoal;
+import com.mockbank.budget.domain.User;
 import com.mockbank.budget.repository.SavingsGoalRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -25,6 +26,9 @@ import java.util.Optional;
 @Service
 public class SavingsGoalService {
 
+    public static final String MONTHS_MESSAGE = "Enter a length from 1 to 120 months";
+    private static final int MAX_MONTHS = 120;
+
     private final SavingsGoalRepository goals;
     private final BalanceService balanceService;
     private final Clock clock;
@@ -40,6 +44,41 @@ public class SavingsGoalService {
         return goals.findByUserIdAndStoppedOnIsNull(userId).stream()
                 .filter(goal -> goal.runsOn(day))
                 .findFirst();
+    }
+
+    /**
+     * Sets a goal starting today. A goal already running is stopped today first, so its row stays as history.
+     * Checks, in order: the amount, the length, then that the user has at least one entry (a starting balance).
+     */
+    @Transactional
+    public SavingsGoalSummary setGoal(User user, BigDecimal monthlyAmount, BigDecimal months) {
+        balanceService.checkAmount(monthlyAmount, "Amount must be more than $0.00");
+        int length = checkMonths(months);
+        if (!balanceService.hasAdjustments(user.getId())) {
+            throw new NoStartingBalanceException();
+        }
+        LocalDate today = LocalDate.now(clock);
+        goalFor(user.getId(), today).ifPresent(running -> running.setStoppedOn(today));
+        goals.save(new SavingsGoal(user, monthlyAmount.setScale(2, RoundingMode.UNNECESSARY), today, length));
+        return summaryFor(user.getId(), today).orElseThrow();
+    }
+
+    /** Stops today's goal (the row stays as history). */
+    @Transactional
+    public void removeGoal(User user) {
+        LocalDate today = LocalDate.now(clock);
+        SavingsGoal running = goalFor(user.getId(), today).orElseThrow(SavingsGoalNotFoundException::new);
+        running.setStoppedOn(today);
+    }
+
+    private static int checkMonths(BigDecimal months) {
+        if (months == null
+                || months.stripTrailingZeros().scale() > 0
+                || months.compareTo(BigDecimal.ONE) < 0
+                || months.compareTo(BigDecimal.valueOf(MAX_MONTHS)) > 0) {
+            throw new IllegalArgumentException(MONTHS_MESSAGE);
+        }
+        return months.intValueExact();
     }
 
     @Transactional(readOnly = true)
