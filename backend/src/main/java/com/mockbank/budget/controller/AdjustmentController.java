@@ -1,10 +1,12 @@
 package com.mockbank.budget.controller;
 
+import com.mockbank.budget.domain.BalanceAdjustment;
 import com.mockbank.budget.domain.User;
 import com.mockbank.budget.service.AccountService;
 import com.mockbank.budget.service.BalanceService;
 import com.mockbank.budget.service.ChangeScope;
 import com.mockbank.budget.service.EntryValues;
+import com.mockbank.budget.service.SavedEntry;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -18,8 +20,10 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.security.Principal;
+import java.time.LocalDate;
 import java.time.YearMonth;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Balance adjustments of the logged-in user (always taken from the session, never from the request).
@@ -55,8 +59,10 @@ public class AdjustmentController {
     @GetMapping
     public List<AdjustmentResponse> month(@RequestParam String month, Principal principal) {
         User user = accountService.requireUser(principal.getName());
-        return balanceService.adjustmentsForMonth(user.getId(), YearMonth.parse(month)).stream()
-                .map(AdjustmentResponse::from)
+        List<BalanceAdjustment> entries = balanceService.adjustmentsForMonth(user.getId(), YearMonth.parse(month));
+        Map<Long, LocalDate> repeatEnds = balanceService.repeatEnds(entries);
+        return entries.stream()
+                .map(a -> AdjustmentResponse.from(a, repeatEnds))
                 .toList();
     }
 
@@ -64,7 +70,7 @@ public class AdjustmentController {
     @ResponseStatus(HttpStatus.CREATED)
     public SavedAdjustmentResponse add(@RequestBody NewAdjustmentRequest body, Principal principal) {
         User user = accountService.requireUser(principal.getName());
-        return SavedAdjustmentResponse.from(balanceService.addEntry(user, valuesOf(body), body.repeat()));
+        return answer(balanceService.addEntry(user, valuesOf(body), body.repeat()));
     }
 
     @PutMapping("/{id}")
@@ -72,8 +78,11 @@ public class AdjustmentController {
                                         @RequestBody NewAdjustmentRequest body, Principal principal) {
         User user = accountService.requireUser(principal.getName());
         ChangeScope changeScope = ChangeScope.parse(scope, "Unknown edit choice");
-        return SavedAdjustmentResponse.from(
-                balanceService.editEntry(user, id, changeScope, valuesOf(body), body.repeat()));
+        return answer(balanceService.editEntry(user, id, changeScope, valuesOf(body), body.repeat()));
+    }
+
+    private SavedAdjustmentResponse answer(SavedEntry saved) {
+        return SavedAdjustmentResponse.from(saved, balanceService.repeatEnds(List.of(saved.first())));
     }
 
     private static EntryValues valuesOf(NewAdjustmentRequest body) {

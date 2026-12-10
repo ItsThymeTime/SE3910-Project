@@ -7,6 +7,7 @@ import com.mockbank.budget.service.SavedEntry;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.Map;
 
 /**
  * The answer to adding or editing an entry: the entry (the first copy of a repeat) and how many copies were saved.
@@ -23,8 +24,9 @@ public record SavedAdjustmentResponse(
         RepeatResponse repeat,
         @JsonInclude(JsonInclude.Include.ALWAYS) Integer repeatCount) {
 
-    public static SavedAdjustmentResponse from(SavedEntry saved) {
-        AdjustmentResponse a = AdjustmentResponse.from(saved.first());
+    /** With each repeat's end taken from {@code repeatEnds} (by repeat id; see BalanceService#repeatEnds). */
+    public static SavedAdjustmentResponse from(SavedEntry saved, Map<Long, LocalDate> repeatEnds) {
+        AdjustmentResponse a = AdjustmentResponse.from(saved.first(), repeatEnds);
         return new SavedAdjustmentResponse(a.id(), a.date(), a.amount(),
                 a.type(), a.planned(), a.description(), a.startingBalance(), a.repeat(), saved.repeatCount());
     }

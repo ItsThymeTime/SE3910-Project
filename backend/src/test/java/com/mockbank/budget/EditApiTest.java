@@ -25,6 +25,7 @@ import static com.mockbank.budget.TestData.login;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.nullValue;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -136,6 +137,45 @@ class EditApiTest {
         assertThat(adjustments.count()).isEqualTo(adjustmentsBefore);
         assertThat(series.count()).isEqualTo(1);
         assertThat(series.findAll().get(0).getEndDate()).isNull();
+    }
+
+    /** A raise from January 1, 2027 (every 2 weeks, ending as given) splits the paycheck in two. */
+    private void raiseFromJanuary(String ends) throws Exception {
+        String raise = PAYCHECK.replace("2026-12-04", "2027-01-01").replace("1200.00", "1400.00")
+                .replace("\"ends\":\"NEVER\"", ends);
+        putEdit(demoSession, copyScheduled("2027-01-01").getId() + "?scope=FUTURE", raise)
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    void monthShowsWhereASplitRepeatReallyEnds() throws Exception {
+        raiseFromJanuary("\"ends\":\"NEVER\"");
+
+        mvc.perform(get("/api/adjustments").param("month", "2026-12").session(demoSession))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[1].date").value("2026-12-18"))
+                .andExpect(jsonPath("$[1].repeat.endDate").value(nullValue())); // not its cut-off, December 31
+    }
+
+    @Test
+    void monthShowsTheEndOfTheLastSplitOffRepeat() throws Exception {
+        raiseFromJanuary("\"ends\":\"ON_DATE\",\"endDate\":\"2027-03-26\"");
+
+        mvc.perform(get("/api/adjustments").param("month", "2026-12").session(demoSession))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[1].repeat.endDate").value("2027-03-26"));
+        mvc.perform(get("/api/adjustments").param("month", "2027-01").session(demoSession))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].repeat.endDate").value("2027-03-26"));
+    }
+
+    @Test
+    void oneEditBeforeASplitAnswersWhereTheRepeatReallyEnds() throws Exception {
+        raiseFromJanuary("\"ends\":\"NEVER\"");
+
+        putEdit(demoSession, copyScheduled("2026-12-18").getId() + "?scope=ONE", WEEKLY_PAYCHECK.formatted("2026-12-18"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.repeat.endDate").value(nullValue()));
     }
 
     @Test

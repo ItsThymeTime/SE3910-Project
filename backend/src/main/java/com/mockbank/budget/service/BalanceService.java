@@ -17,8 +17,10 @@ import java.time.LocalDate;
 import java.time.YearMonth;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 
 /**
  * Balance rules. The balance is never stored: it is the sum of a user's adjustments dated
@@ -80,6 +82,33 @@ public class BalanceService {
     public List<BalanceAdjustment> adjustmentsForMonth(Long userId, YearMonth month) {
         return adjustments.findMonthWithSeries(
                 userId, month.atDay(1), month.atEndOfMonth());
+    }
+
+    /**
+     * Where the repeat of each entry really ends, by repeat id: the end date of the last repeat split off from it
+     * by "this and all future" edits (null for no end). A split cuts the earlier repeat off the day before, but
+     * to the user it is still one repeat. Entries with no repeat are left out.
+     */
+    public Map<Long, LocalDate> repeatEnds(List<BalanceAdjustment> entries) {
+        Map<Long, LocalDate> ends = new HashMap<>();
+        for (BalanceAdjustment entry : entries) {
+            RecurringSeries series = entry.getSeries();
+            if (series != null && !ends.containsKey(series.getId())) {
+                ends.put(series.getId(), lastSplitOff(series).getEndDate());
+            }
+        }
+        return ends;
+    }
+
+    /** The repeat at the end of the split-off chain; a repeat has at most one, since a split deletes the older ones. */
+    private RecurringSeries lastSplitOff(RecurringSeries series) {
+        RecurringSeries last = series;
+        List<Long> next = recurringSeries.findIdsByPreviousSeriesId(last.getId());
+        while (!next.isEmpty()) {
+            last = recurringSeries.findById(next.get(0)).orElseThrow();
+            next = recurringSeries.findIdsByPreviousSeriesId(last.getId());
+        }
+        return last;
     }
 
     /** Deletes one of the user's own adjustments (the same as {@link ChangeScope#ONE}). */

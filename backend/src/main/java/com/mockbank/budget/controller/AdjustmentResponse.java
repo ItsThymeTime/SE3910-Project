@@ -6,6 +6,7 @@ import com.mockbank.budget.domain.BalanceAdjustment;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.Map;
 
 /**
  * One balance adjustment as JSON, e.g.
@@ -24,5 +25,13 @@ public record AdjustmentResponse(
     public static AdjustmentResponse from(BalanceAdjustment a) {
         return new AdjustmentResponse(a.getId(), a.getAdjustmentDate(), a.getAmount(),
                 a.getType(), a.isPlanned(), a.getDescription(), a.isStartingBalance(), RepeatResponse.from(a));
+    }
+
+    /** As above, with each repeat's end taken from {@code repeatEnds} (by repeat id; see BalanceService#repeatEnds). */
+    public static AdjustmentResponse from(BalanceAdjustment a, Map<Long, LocalDate> repeatEnds) {
+        RepeatResponse repeat = a.getSeries() == null ? null
+                : RepeatResponse.from(a, repeatEnds.get(a.getSeries().getId()));
+        return new AdjustmentResponse(a.getId(), a.getAdjustmentDate(), a.getAmount(),
+                a.getType(), a.isPlanned(), a.getDescription(), a.isStartingBalance(), repeat);
     }
 }

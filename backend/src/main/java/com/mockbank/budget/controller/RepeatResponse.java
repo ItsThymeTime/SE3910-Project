@@ -25,6 +25,11 @@ public record RepeatResponse(
 
     /** Reads the entry's series, so the entry must have been loaded with it. */
     public static RepeatResponse from(BalanceAdjustment a) {
+        return from(a, a.getSeries() == null ? null : a.getSeries().getEndDate());
+    }
+
+    /** As above, with {@code end} as the end date: where the repeat really ends once parts were split off from it. */
+    public static RepeatResponse from(BalanceAdjustment a, LocalDate end) {
         RecurringSeries series = a.getSeries();
         if (series == null) {
             return null;
@@ -32,6 +37,6 @@ public record RepeatResponse(
         RepeatRule rule = series.toRule();
         return new RepeatResponse(series.getId(), rule.kind(), rule.intervalWeeks(), rule.monthDays(),
                 rule.weekday() == null ? null : rule.weekday().name(), rule.weekOrdinals(),
-                rule.start(), rule.end(), a.getScheduledDate());
+                rule.start(), end, a.getScheduledDate());
     }
 }
