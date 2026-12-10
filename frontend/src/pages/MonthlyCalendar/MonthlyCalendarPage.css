@@ -7,11 +7,11 @@
   min-height: 100vh;
 }
 
-/* The calendar is centred top-to-bottom in the window. */
+/* The tabs and the calendar / estimator start at the top, so the tabs stay put when switching. */
 .calendar-main {
   display: flex;
   flex-direction: column;
-  justify-content: center;
+  justify-content: flex-start;
   padding: 32px;
   box-sizing: border-box;
   min-width: 0; /* lets the grid column shrink instead of overflowing */

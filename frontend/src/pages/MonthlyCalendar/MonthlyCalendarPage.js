@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import AddAdjustmentDialog from '../../components/AddAdjustmentDialog';
 import CalendarGrid from '../../components/CalendarGrid';
+import CalendarTabs from '../../components/CalendarTabs';
 import DayDetailsDialog from '../../components/DayDetailsDialog';
 import DeleteAdjustmentDialog from '../../components/DeleteAdjustmentDialog';
 import RemoveGoalDialog from '../../components/RemoveGoalDialog';
@@ -9,6 +10,7 @@ import SavingsGoalDialog from '../../components/SavingsGoalDialog';
 import StartingBalanceDialog from '../../components/StartingBalanceDialog';
 import { getMonth } from '../../services/adjustmentService';
 import { ApiError } from '../../services/apiClient';
+import LoanEstimatorPage from '../LoanEstimator/LoanEstimatorPage';
 import { formatMoney, groupByDate, toDateKey } from '../../utils/calendarDates';
 import './MonthlyCalendarPage.css';
 
@@ -26,6 +28,8 @@ export const SKIP_KEY = 'startingBalanceSkipped';
  *        savingsGoal: today's goal summary (see savingsGoalService) or null }
  */
 function MonthlyCalendarPage({ me, onLogout, onMeChanged, onSessionExpired }) {
+  const tabIds = useId();
+  const [tab, setTab] = useState('calendar'); // 'calendar' or 'estimator'
   const today = new Date();
   const todayKey = toDateKey(today);
   const [shown, setShown] = useState({ year: today.getFullYear(), month: today.getMonth() + 1 });
@@ -184,20 +188,37 @@ function MonthlyCalendarPage({ me, onLogout, onMeChanged, onSessionExpired }) {
   return (
     <div className="calendar-layout">
       <main className="calendar-main" inert={popupOpen}>
-        {loadError && (
-          <p className="calendar-error" role="alert">
-            {loadError}
-          </p>
-        )}
-        <CalendarGrid
-          year={shown.year}
-          month={shown.month}
-          adjustmentsByDate={adjustmentsByDate}
-          todayKey={todayKey}
-          onPrevMonth={() => changeMonth(-1)}
-          onNextMonth={() => changeMonth(1)}
-          onSelectDay={setSelectedDay}
-        />
+        <CalendarTabs selected={tab} onSelect={setTab} idPrefix={tabIds} />
+        {/* Both panels stay mounted so the month on screen and what was typed survive switching tabs. */}
+        <div
+          role="tabpanel"
+          id={`${tabIds}-panel-calendar`}
+          aria-labelledby={`${tabIds}-tab-calendar`}
+          hidden={tab !== 'calendar'}
+        >
+          {loadError && (
+            <p className="calendar-error" role="alert">
+              {loadError}
+            </p>
+          )}
+          <CalendarGrid
+            year={shown.year}
+            month={shown.month}
+            adjustmentsByDate={adjustmentsByDate}
+            todayKey={todayKey}
+            onPrevMonth={() => changeMonth(-1)}
+            onNextMonth={() => changeMonth(1)}
+            onSelectDay={setSelectedDay}
+          />
+        </div>
+        <div
+          role="tabpanel"
+          id={`${tabIds}-panel-estimator`}
+          aria-labelledby={`${tabIds}-tab-estimator`}
+          hidden={tab !== 'estimator'}
+        >
+          <LoanEstimatorPage me={me} onSessionExpired={onSessionExpired} />
+        </div>
       </main>
 
       <aside className="calendar-panel" inert={popupOpen}>

@@ -1,0 +1,45 @@
+/* Folder-style tabs above the calendar / estimator. The selected tab is raised and joined to the
+   area below it: its bottom border is removed and a line under the other tab closes the strip. */
+
+.calendar-tabs {
+  display: flex;
+  align-items: flex-end;
+  gap: 4px;
+  margin-bottom: 16px;
+  border-bottom: 1px solid #c9ddd1;
+}
+
+.calendar-tab {
+  position: relative;
+  margin-bottom: -1px; /* sits on the strip's line */
+  padding: 8px 20px;
+  border: 1px solid #c9ddd1;
+  border-radius: 8px 8px 0 0;
+  background: #ebf3ee;
+  font: inherit;
+  font-size: 0.95rem;
+  color: #5b6877;
+  cursor: pointer;
+}
+
+.calendar-tab:hover {
+  background: #dcebe2;
+}
+
+.calendar-tab-selected,
+.calendar-tab-selected:hover {
+  padding-top: 11px; /* raised above the other tab */
+  background: #ffffff;
+  border-bottom-color: #ffffff; /* no line between the tab and the area below */
+  color: #006648;
+  font-weight: 600;
+}
+
+.calendar-tab:focus-visible {
+  outline: 2px solid #006648;
+  outline-offset: 2px;
+}
+
+.calendar-tab:focus:not(:focus-visible) {
+  outline: none;
+}

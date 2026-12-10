@@ -4,11 +4,13 @@ import { getMe, login, logout } from './services/authService';
 import { addAdjustment, deleteAdjustment, getMonth, saveStartingBalance } from './services/adjustmentService';
 import { ApiError } from './services/apiClient';
 import { removeSavingsGoal, setSavingsGoal } from './services/savingsGoalService';
+import { estimateLoan } from './services/loanService';
 
 // Replace the real backend calls with fakes we control.
 jest.mock('./services/authService');
 jest.mock('./services/adjustmentService');
 jest.mock('./services/savingsGoalService');
+jest.mock('./services/loanService');
 
 // Matches a text line by everything it shows, even when part of it sits in a nested element.
 const line = (text) => (_, el) => el?.tagName === 'P' && el.textContent === text;
@@ -634,4 +636,117 @@ test('cancelling the goal pop-up returns focus to the button that opened it', as
   fireEvent.click(within(screen.getByRole('dialog', { name: 'Set savings goal' })).getByRole('button', { name: 'Cancel' }));
 
   expect(screen.getByRole('button', { name: 'Set savings goal' })).toHaveFocus();
+});
+
+// ---- Calendar / Estimator folder tabs ----
+
+const loanEstimate = {
+  monthlyPayment: '155.54',
+  monthlySavings: '843.60',
+  savingsAfterPayment: '688.06',
+  savingsGoal: null,
+  advice: 'NO_GOAL',
+  adviceLevel: 'GOOD',
+  message: 'You can afford this loan.',
+};
+const AMOUNT = 'Loan amount ($)';
+
+function fillLoan() {
+  fireEvent.change(screen.getByLabelText(AMOUNT), { target: { value: '5000' } });
+  fireEvent.change(screen.getByLabelText('Loan term (months)'), { target: { value: '36' } });
+  fireEvent.change(screen.getByLabelText('Interest rate (% per year)'), { target: { value: '7.5' } });
+}
+
+test('after login the Calendar tab is selected, the calendar shows and the estimator is hidden', async () => {
+  getMe.mockResolvedValue(demoUser);
+  render(<App />);
+
+  expect(await screen.findByRole('heading', { name: 'December 2026' })).toBeInTheDocument();
+  expect(screen.getByRole('tab', { name: 'Calendar' })).toHaveAttribute('aria-selected', 'true');
+  expect(screen.getByRole('tab', { name: 'Estimator' })).toHaveAttribute('aria-selected', 'false');
+  expect(screen.queryByRole('heading', { name: 'Personal Loan Estimator' })).not.toBeInTheDocument();
+  expect(screen.getByRole('tabpanel', { name: 'Calendar' })).toBeVisible();
+});
+
+test('choosing Estimator shows the estimator, hides the calendar and leaves the panel alone', async () => {
+  getMe.mockResolvedValue(demoUser);
+  render(<App />);
+  await screen.findByRole('heading', { name: 'December 2026' });
+
+  fireEvent.click(screen.getByRole('tab', { name: 'Estimator' }));
+
+  expect(screen.getByRole('heading', { name: 'Personal Loan Estimator' })).toBeInTheDocument();
+  expect(screen.queryByRole('heading', { name: 'December 2026' })).not.toBeInTheDocument();
+  expect(screen.getByRole('tab', { name: 'Estimator' })).toHaveAttribute('aria-selected', 'true');
+  expect(within(panel()).getByRole('button', { name: 'Add income/expense' })).toBeInTheDocument();
+  expect(within(panel()).getByText('No savings goal')).toBeInTheDocument();
+});
+
+test('the month being viewed is kept when switching to the Estimator and back', async () => {
+  getMe.mockResolvedValue(demoUser);
+  render(<App />);
+  await screen.findByRole('heading', { name: 'December 2026' });
+  fireEvent.click(screen.getByRole('button', { name: 'Next month' }));
+  await screen.findByRole('heading', { name: 'January 2027' });
+
+  fireEvent.click(screen.getByRole('tab', { name: 'Estimator' }));
+  fireEvent.click(screen.getByRole('tab', { name: 'Calendar' }));
+
+  expect(screen.getByRole('heading', { name: 'January 2027' })).toBeInTheDocument();
+});
+
+test('what was typed in the estimator is kept when switching to the Calendar and back', async () => {
+  getMe.mockResolvedValue(demoUser);
+  render(<App />);
+  await screen.findByRole('heading', { name: 'December 2026' });
+  fireEvent.click(screen.getByRole('tab', { name: 'Estimator' }));
+  fireEvent.change(screen.getByLabelText(AMOUNT), { target: { value: '5000' } });
+
+  fireEvent.click(screen.getByRole('tab', { name: 'Calendar' }));
+  fireEvent.click(screen.getByRole('tab', { name: 'Estimator' }));
+
+  expect(screen.getByLabelText(AMOUNT)).toHaveValue('5000');
+});
+
+test('logging out and back in starts on the Calendar with an empty estimator', async () => {
+  getMe.mockResolvedValue(demoUser);
+  render(<App />);
+  await screen.findByRole('heading', { name: 'December 2026' });
+  fireEvent.click(screen.getByRole('tab', { name: 'Estimator' }));
+  fireEvent.change(screen.getByLabelText(AMOUNT), { target: { value: '5000' } });
+
+  fireEvent.click(screen.getByRole('button', { name: 'Log out' }));
+  await screen.findByRole('heading', { name: 'Bank of SE3910' });
+  await logInAs(demoUser);
+
+  expect(screen.getByRole('tab', { name: 'Calendar' })).toHaveAttribute('aria-selected', 'true');
+  expect(screen.getByRole('heading', { name: 'December 2026' })).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('tab', { name: 'Estimator' }));
+  expect(screen.getByLabelText(AMOUNT)).toHaveValue('');
+});
+
+test('adding an entry while an estimate is shown requests it again', async () => {
+  getMe.mockResolvedValueOnce(demoUser).mockResolvedValue({ ...demoUser, balance: '1683.60' });
+  estimateLoan
+    .mockResolvedValueOnce(loanEstimate)
+    .mockResolvedValue({ ...loanEstimate, monthlySavings: '863.60', savingsAfterPayment: '708.06' });
+  addAdjustment.mockResolvedValue({ id: 52, date: '2026-12-08', amount: '20.00', type: 'INCOME', planned: false, description: null });
+  render(<App />);
+  await screen.findByRole('heading', { name: 'December 2026' });
+  fireEvent.click(screen.getByRole('tab', { name: 'Estimator' }));
+  fillLoan();
+  fireEvent.click(screen.getByRole('button', { name: 'Calculate' }));
+  expect(await screen.findByText(loanEstimate.message)).toBeInTheDocument();
+  expect(estimateLoan).toHaveBeenCalledTimes(1);
+
+  fireEvent.click(screen.getByRole('button', { name: 'Add income/expense' }));
+  fillAddForm(screen.getByRole('dialog', { name: 'Add income or expense' }), {
+    amount: '20',
+    type: 'Income',
+    timing: 'Unplanned',
+  });
+  confirmEntry();
+
+  await waitFor(() => expect(estimateLoan).toHaveBeenCalledTimes(2));
+  expect(await screen.findByText('$708.06')).toBeInTheDocument();
 });
