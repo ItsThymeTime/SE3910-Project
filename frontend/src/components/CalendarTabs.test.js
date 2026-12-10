@@ -89,3 +89,17 @@ test('other keys do nothing', () => {
 
   expect(onSelect).not.toHaveBeenCalled();
 });
+
+test.each([
+  ['Alt+ArrowRight', { key: 'ArrowRight', altKey: true }],
+  ['Ctrl+ArrowLeft', { key: 'ArrowLeft', ctrlKey: true }],
+  ['Meta+Home', { key: 'Home', metaKey: true }],
+  ['Alt+End', { key: 'End', altKey: true }],
+])('%s is left to the browser', (_, keys) => {
+  const onSelect = renderTabs();
+
+  const notPrevented = fireEvent.keyDown(calendarTab(), keys);
+
+  expect(onSelect).not.toHaveBeenCalled();
+  expect(notPrevented).toBe(true);
+});

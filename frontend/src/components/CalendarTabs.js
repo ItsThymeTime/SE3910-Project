@@ -16,6 +16,9 @@ function CalendarTabs({ selected, onSelect, idPrefix }) {
   const tabRefs = useRef({});
 
   function handleKeyDown(event, index) {
+    if (event.altKey || event.ctrlKey || event.metaKey) {
+      return; // e.g. Alt+Left is the browser's Back
+    }
     let target;
     if (event.key === 'ArrowRight') {
       target = (index + 1) % TABS.length;
