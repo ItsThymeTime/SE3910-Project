@@ -1,70 +1,33 @@
-# Getting Started with Create React App
+# Bank of SE3910 — frontend
 
-This project was bootstrapped with [Create React App](https://github.com/facebook/create-react-app).
+The React app for the personal budget calendar. It talks to the Spring Boot backend in `../backend`;
+in development, `npm start` forwards every `/api` request to `http://localhost:8080` (the `proxy`
+setting in `package.json`).
 
-## Available Scripts
+## Before you start
 
-In the project directory, you can run:
+1. **MySQL** running on `localhost:3306`, with the `budget_app` database created by
+   `backend/database/setup.sql` (see the comments at the top of that file). It adds the user
+   `testuser` with the password `password123`. For a second user with sample entries, also run
+   `backend/database/seed-demo-data.sql` (`demouser` / `password123`).
+   An older database needs the scripts in `backend/database/migrations/` it hasn't run yet, in order.
+2. **The backend** running on port 8080. From the `backend` folder: `./mvnw spring-boot:run`
+   (`mvnw.cmd` on Windows). It logs in to MySQL as `root` with the password `root` unless you set the
+   `DB_USERNAME` and `DB_PASSWORD` environment variables or put the settings in
+   `backend/config/application.properties`, which git ignores.
 
-### `npm start`
+## Scripts
 
-Runs the app in the development mode.\
-Open [http://localhost:3000](http://localhost:3000) to view it in your browser.
+Run these from this folder, after `npm install`:
 
-The page will reload when you make changes.\
-You may also see any lint errors in the console.
+- `npm start` — the app at http://localhost:3000, reloading as you edit.
+- `npm test` — the tests, re-running as you edit. For a single run: `CI=true npm test`
+  (PowerShell: `$env:CI='true'; npm test`).
+- `npm run build` — a production build in `build/`.
 
-### `npm test`
+## Where things are
 
-Launches the test runner in the interactive watch mode.\
-See the section about [running tests](https://facebook.github.io/create-react-app/docs/running-tests) for more information.
-
-### `npm run build`
-
-Builds the app for production to the `build` folder.\
-It correctly bundles React in production mode and optimizes the build for the best performance.
-
-The build is minified and the filenames include the hashes.\
-Your app is ready to be deployed!
-
-See the section about [deployment](https://facebook.github.io/create-react-app/docs/deployment) for more information.
-
-### `npm run eject`
-
-**Note: this is a one-way operation. Once you `eject`, you can't go back!**
-
-If you aren't satisfied with the build tool and configuration choices, you can `eject` at any time. This command will remove the single build dependency from your project.
-
-Instead, it will copy all the configuration files and the transitive dependencies (webpack, Babel, ESLint, etc) right into your project so you have full control over them. All of the commands except `eject` will still work, but they will point to the copied scripts so you can tweak them. At this point you're on your own.
-
-You don't have to ever use `eject`. The curated feature set is suitable for small and middle deployments, and you shouldn't feel obligated to use this feature. However we understand that this tool wouldn't be useful if you couldn't customize it when you are ready for it.
-
-## Learn More
-
-You can learn more in the [Create React App documentation](https://facebook.github.io/create-react-app/docs/getting-started).
-
-To learn React, check out the [React documentation](https://reactjs.org/).
-
-### Code Splitting
-
-This section has moved here: [https://facebook.github.io/create-react-app/docs/code-splitting](https://facebook.github.io/create-react-app/docs/code-splitting)
-
-### Analyzing the Bundle Size
-
-This section has moved here: [https://facebook.github.io/create-react-app/docs/analyzing-the-bundle-size](https://facebook.github.io/create-react-app/docs/analyzing-the-bundle-size)
-
-### Making a Progressive Web App
-
-This section has moved here: [https://facebook.github.io/create-react-app/docs/making-a-progressive-web-app](https://facebook.github.io/create-react-app/docs/making-a-progressive-web-app)
-
-### Advanced Configuration
-
-This section has moved here: [https://facebook.github.io/create-react-app/docs/advanced-configuration](https://facebook.github.io/create-react-app/docs/advanced-configuration)
-
-### Deployment
-
-This section has moved here: [https://facebook.github.io/create-react-app/docs/deployment](https://facebook.github.io/create-react-app/docs/deployment)
-
-### `npm run build` fails to minify
-
-This section has moved here: [https://facebook.github.io/create-react-app/docs/troubleshooting#npm-run-build-fails-to-minify](https://facebook.github.io/create-react-app/docs/troubleshooting#npm-run-build-fails-to-minify)
+- `src/pages/` — the three screens: `Login`, `MonthlyCalendar` and `LoanEstimator`.
+- `src/components/` — the calendar grid, tabs and pop-up dialogs.
+- `src/services/` — the calls to the backend's `/api` endpoints.
+- `src/utils/` — date, form and repeat helpers with no React in them.
