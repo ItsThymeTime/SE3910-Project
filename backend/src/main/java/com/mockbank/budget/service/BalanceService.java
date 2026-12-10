@@ -47,6 +47,15 @@ public class BalanceService {
         return (sum == null ? BigDecimal.ZERO : sum).setScale(2, RoundingMode.UNNECESSARY);
     }
 
+    /**
+     * Incomes minus expenses dated in that month (future days included), leaving out the starting balance,
+     * with two decimals (0.00 when there are none). Negative when the month's spending is higher.
+     */
+    public BigDecimal savingsForMonth(Long userId, YearMonth month) {
+        BigDecimal sum = adjustments.savingsBetween(userId, month.atDay(1), month.atEndOfMonth());
+        return (sum == null ? BigDecimal.ZERO : sum).setScale(2, RoundingMode.UNNECESSARY);
+    }
+
     /** Incomes minus expenses dated exactly that day, with two decimals. */
     public BigDecimal totalOn(Long userId, LocalDate day) {
         return balanceAsOf(userId, day).subtract(balanceAsOf(userId, day.minusDays(1)));

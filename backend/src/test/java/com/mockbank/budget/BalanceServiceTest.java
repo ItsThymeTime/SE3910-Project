@@ -239,4 +239,28 @@ class BalanceServiceTest {
         assertThat(balanceService.currentBalance(user.getId())).isEqualByComparingTo("500.00");
         assertThat(markerOn()).isFalse();
     }
+
+    @Test
+    void savingsForMonthLeavesOutTheStartingBalance() {
+        balanceService.addStartingBalance(user, new BigDecimal("1500.00"));
+        add("2026-12-01", "950.00", EXPENSE);
+        add("2026-12-20", "1200.00", INCOME);
+        add("2026-12-31", "86.40", EXPENSE);
+        add("2026-11-30", "5.00", INCOME);
+        add("2027-01-01", "5.00", INCOME);
+
+        assertThat(balanceService.savingsForMonth(user.getId(), YearMonth.of(2026, 12))).isEqualTo(new BigDecimal("163.60"));
+    }
+
+    @Test
+    void savingsForMonthIsZeroWithNoEntries() {
+        assertThat(balanceService.savingsForMonth(user.getId(), YearMonth.of(2026, 12))).isEqualTo(new BigDecimal("0.00"));
+    }
+
+    @Test
+    void savingsForMonthCanBeNegative() {
+        add("2026-12-03", "20.00", EXPENSE);
+
+        assertThat(balanceService.savingsForMonth(user.getId(), YearMonth.of(2026, 12))).isEqualTo(new BigDecimal("-20.00"));
+    }
 }

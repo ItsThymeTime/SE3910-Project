@@ -2,6 +2,7 @@ package com.mockbank.budget.controller;
 
 import com.fasterxml.jackson.databind.JsonMappingException;
 import com.mockbank.budget.service.AdjustmentNotFoundException;
+import com.mockbank.budget.service.LoanEstimateService;
 import com.mockbank.budget.service.NoStartingBalanceException;
 import com.mockbank.budget.service.SavingsGoalNotFoundException;
 import com.mockbank.budget.service.SavingsGoalService;
@@ -80,6 +81,9 @@ public class ApiExceptionHandler {
         return new ErrorResponse(switch (field) {
             case "amount", "monthlyAmount" -> "Amount must be a number";
             case "months" -> SavingsGoalService.MONTHS_MESSAGE;
+            case "loanAmount" -> "Loan amount must be a number";
+            case "termMonths" -> LoanEstimateService.TERM_MESSAGE;
+            case "interestRate" -> "Interest rate must be a number";
             case "date" -> "Enter a date";
             case "type" -> "Choose Income or Expense";
             case "planned" -> "Choose Planned or Unplanned";

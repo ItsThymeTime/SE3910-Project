@@ -34,6 +34,17 @@ public interface BalanceAdjustmentRepository extends JpaRepository<BalanceAdjust
     BigDecimal balanceAsOf(@Param("userId") Long userId, @Param("asOf") LocalDate asOf);
 
     /**
+     * Incomes minus expenses dated from {@code start} to {@code end} (inclusive), leaving out starting-balance
+     * entries. Returns null when there are none.
+     */
+    @Query("select sum(case when a.type = com.mockbank.budget.domain.AdjustmentType.INCOME"
+            + " then a.amount else -a.amount end)"
+            + " from BalanceAdjustment a where a.user.id = :userId and a.startingBalance = false"
+            + " and a.adjustmentDate between :start and :end")
+    BigDecimal savingsBetween(@Param("userId") Long userId, @Param("start") LocalDate start,
+                              @Param("end") LocalDate end);
+
+    /**
      * Un-flags every starting-balance entry of this user. Pending changes are flushed first and the
      * persistence context is cleared afterwards, so no stale entity still shows the old flag.
      */
