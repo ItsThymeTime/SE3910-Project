@@ -715,6 +715,37 @@ class BalanceServiceTest {
     }
 
     @Test
+    void futureEditFromTheFirstCopyLeavesNoLinkToTheDeletedRepeat() {
+        Long a = weeklyPaySeries();
+
+        splitAt("2026-12-04", "150.00"); // every copy of A goes, so A itself is deleted
+
+        assertThat(series.findById(a)).isEmpty();
+        assertThat(series.findAll()).singleElement()
+                .satisfies(s -> assertThat(s.getPreviousSeriesId()).isNull());
+    }
+
+    @Test
+    void futureEditOfAWholeSplitOffRepeatLinksToItsPredecessor() {
+        Long a = weeklyPaySeries();
+        splitAt("2027-01-01", "120.00");
+        Long b = otherSeriesThan(a);
+
+        splitAt("2027-01-01", "125.00"); // B's first copy: B is deleted and replaced
+
+        assertThat(series.findById(b)).isEmpty();
+        Long c = otherSeriesThan(a);
+        assertThat(series.findById(c).orElseThrow().getPreviousSeriesId()).isEqualTo(a);
+
+        splitAt("2026-12-18", "130.00"); // from before both splits: the replacement must go too
+
+        List<BalanceAdjustment> onJan1 = adjustments.findAll().stream()
+                .filter(x -> x.getAdjustmentDate().equals(LocalDate.parse("2027-01-01"))).toList();
+        assertThat(onJan1).singleElement()
+                .satisfies(x -> assertThat(x.getAmount()).isEqualTo(new BigDecimal("130.00")));
+    }
+
+    @Test
     void futureDeleteFollowsAChainOfSplits() {
         weeklyPaySeries();
         splitAt("2026-12-25", "110.00");

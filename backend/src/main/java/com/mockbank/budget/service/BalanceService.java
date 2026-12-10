@@ -255,8 +255,11 @@ public class BalanceService {
             throw new IllegalArgumentException("The starting balance is always an income");
         }
         boolean takesFlag = chosen.isStartingBalance() || splitOffHoldsFlag || takesStartingBalance(user, entry.values());
+        Long seriesBefore = chosen.getSeries().getPreviousSeriesId();
         stopSeriesFrom(chosen);
-        return saveEntry(user, entry, takesFlag, seriesId);
+        // From its first copy the old repeat is deleted whole: link to what it replaced, never to a missing row.
+        Long previous = recurringSeries.existsById(seriesId) ? seriesId : seriesBefore;
+        return saveEntry(user, entry, takesFlag, previous);
     }
 
     /**
