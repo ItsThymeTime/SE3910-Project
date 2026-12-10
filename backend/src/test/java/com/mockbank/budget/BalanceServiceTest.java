@@ -648,4 +648,112 @@ class BalanceServiceTest {
         assertThat(remainingDates()).containsExactly(LocalDate.parse("2026-12-01"), LocalDate.parse("2026-12-08"),
                 LocalDate.parse("2026-12-15"));
     }
+
+    // ----- a FUTURE change also reaches the repeats split off from the chosen one -----
+
+    private List<BalanceAdjustment> copiesOnOrAfter(String date) {
+        return adjustments.findAll().stream().filter(a -> a.getSeries() != null
+                && !a.getAdjustmentDate().isBefore(LocalDate.parse(date))).toList();
+    }
+
+    private Long weeklyPaySeries() {
+        balanceService.addEntry(user, planned("2026-12-04", "100.00", EXPENSE), weeklyUntil("2027-02-26"));
+        return series.findAll().get(0).getId();
+    }
+
+    private void splitAt(String date, String amount) {
+        edit(copyScheduled(date).getId(), ChangeScope.FUTURE, planned(date, amount, EXPENSE),
+                weeklyUntil("2027-02-26"));
+    }
+
+    private Long otherSeriesThan(Long a) {
+        return series.findAll().stream().map(s -> s.getId()).filter(id -> !id.equals(a)).findFirst().orElseThrow();
+    }
+
+    @Test
+    void futureEditFromBeforeAnEarlierSplitReplacesTheSplitOffRepeat() {
+        Long a = weeklyPaySeries();
+        splitAt("2027-01-01", "120.00");
+        Long b = otherSeriesThan(a);
+
+        splitAt("2026-12-18", "130.00");
+
+        assertThat(series.findById(b)).isEmpty();
+        assertThat(series.count()).isEqualTo(2);
+        List<BalanceAdjustment> onJan1 = adjustments.findAll().stream()
+                .filter(x -> x.getAdjustmentDate().equals(LocalDate.parse("2027-01-01"))).toList();
+        assertThat(onJan1).hasSize(1);
+        assertThat(onJan1.get(0).getAmount()).isEqualTo(new BigDecimal("130.00"));
+        Long c = onJan1.get(0).getSeries().getId();
+        assertThat(series.findById(c).orElseThrow().getPreviousSeriesId()).isEqualTo(a);
+        assertThat(adjustments.findAll().stream().map(BalanceAdjustment::getAdjustmentDate).distinct().count())
+                .isEqualTo(adjustments.count());
+    }
+
+    @Test
+    void futureDeleteFromBeforeAnEarlierSplitDeletesTheSplitOffRepeat() {
+        Long a = weeklyPaySeries();
+        splitAt("2027-01-01", "120.00");
+
+        balanceService.deleteAdjustment(user, copyScheduled("2026-12-18").getId(), ChangeScope.FUTURE);
+
+        assertThat(copiesOnOrAfter("2026-12-18")).isEmpty();
+        assertThat(series.count()).isEqualTo(1);
+        assertThat(series.findById(a)).isPresent();
+        assertThat(remainingDates()).containsExactly(LocalDate.parse("2026-12-04"), LocalDate.parse("2026-12-11"));
+    }
+
+    @Test
+    void futureEditSetsThePreviousSeries() {
+        Long a = weeklyPaySeries();
+
+        splitAt("2026-12-18", "120.00");
+
+        Long b = otherSeriesThan(a);
+        assertThat(series.findById(b).orElseThrow().getPreviousSeriesId()).isEqualTo(a);
+        assertThat(series.findById(a).orElseThrow().getPreviousSeriesId()).isNull();
+    }
+
+    @Test
+    void futureDeleteFollowsAChainOfSplits() {
+        weeklyPaySeries();
+        splitAt("2026-12-25", "110.00");
+        splitAt("2027-01-15", "120.00");
+        assertThat(series.count()).isEqualTo(3);
+
+        balanceService.deleteAdjustment(user, copyScheduled("2026-12-11").getId(), ChangeScope.FUTURE);
+
+        assertThat(series.count()).isEqualTo(1);
+        assertThat(remainingDates()).containsExactly(LocalDate.parse("2026-12-04"));
+    }
+
+    @Test
+    void futureEditOfTheFlaggedCopyKeepsTheFlag() {
+        balanceService.addEntry(user, planned("2026-12-04", "100.00", INCOME), weeklyUntil("2027-02-26"));
+        assertThat(flaggedCount()).isEqualTo(1);
+
+        SavedEntry saved = edit(copyScheduled("2026-12-04").getId(), ChangeScope.FUTURE,
+                planned("2026-12-04", "150.00", INCOME), weeklyUntil("2027-02-26"));
+
+        assertThat(saved.first().isStartingBalance()).isTrue();
+        assertThat(saved.first().getScheduledDate()).isEqualTo(LocalDate.parse("2026-12-04"));
+        assertThat(flaggedCount()).isEqualTo(1);
+        assertThat(markerOn()).isFalse();
+    }
+
+    @Test
+    void flagInASplitOffRepeatPassesToTheNewEntry() {
+        balanceService.addEntry(user, planned("2026-12-04", "100.00", EXPENSE), weeklyUntil("2027-02-26"));
+        // the user is awaiting a starting balance, so the first copy of the split-off income repeat is flagged
+        edit(copyScheduled("2027-01-01").getId(), ChangeScope.FUTURE, planned("2027-01-01", "900.00", INCOME),
+                weeklyUntil("2027-02-26"));
+        assertThat(flaggedCount()).isEqualTo(1);
+
+        SavedEntry saved = edit(copyScheduled("2026-12-18").getId(), ChangeScope.FUTURE,
+                planned("2026-12-18", "950.00", INCOME), weeklyUntil("2027-02-26"));
+
+        assertThat(saved.first().isStartingBalance()).isTrue();
+        assertThat(saved.first().getScheduledDate()).isEqualTo(LocalDate.parse("2026-12-18"));
+        assertThat(flaggedCount()).isEqualTo(1);
+    }
 }

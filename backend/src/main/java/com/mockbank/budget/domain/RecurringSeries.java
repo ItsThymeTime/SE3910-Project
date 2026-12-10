@@ -62,6 +62,10 @@ public class RecurringSeries {
     @Column(name = "end_date")
     private LocalDate endDate;
 
+    // The repeat this one was split off from by a "this and all future" edit; null for a first repeat.
+    @Column(name = "previous_series_id")
+    private Long previousSeriesId;
+
     protected RecurringSeries() {
         // Required by JPA
     }
@@ -94,6 +98,14 @@ public class RecurringSeries {
 
     public LocalDate getEndDate() {
         return endDate;
+    }
+
+    public Long getPreviousSeriesId() {
+        return previousSeriesId;
+    }
+
+    public void setPreviousSeriesId(Long previousSeriesId) {
+        this.previousSeriesId = previousSeriesId;
     }
 
     public void setEndDate(LocalDate endDate) {

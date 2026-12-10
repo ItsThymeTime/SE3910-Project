@@ -32,7 +32,9 @@ CREATE TABLE IF NOT EXISTS recurring_series (
     week_ordinals  VARCHAR(20)  NULL,       -- e.g. 1,3,LAST, for MONTHLY_WEEKDAYS only
     start_date     DATE         NOT NULL,
     end_date       DATE         NULL,       -- NULL = no end date
-    CONSTRAINT fk_series_user FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE
+    previous_series_id BIGINT   NULL,       -- the repeat this one was split off from by a "this and all future" edit
+    CONSTRAINT fk_series_user FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE,
+    CONSTRAINT fk_series_previous FOREIGN KEY (previous_series_id) REFERENCES recurring_series (id) ON DELETE SET NULL
 );
 
 -- Every income or expense. The balance is calculated from these rows; it is never stored.

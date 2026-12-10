@@ -8,6 +8,7 @@ import org.springframework.data.repository.query.Param;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -69,6 +70,14 @@ public interface BalanceAdjustmentRepository extends JpaRepository<BalanceAdjust
     Optional<BalanceAdjustment> findFirstBySeriesIdOrderByScheduledDateAscIdAsc(Long seriesId);
 
     long countBySeriesId(Long seriesId);
+
+    /** True when one of these repeats holds the starting-balance entry. */
+    boolean existsBySeriesIdInAndStartingBalanceTrue(Collection<Long> seriesIds);
+
+    /** Deletes every copy of these repeats. */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("delete from BalanceAdjustment a where a.series.id in :seriesIds")
+    int deleteBySeriesIds(@Param("seriesIds") Collection<Long> seriesIds);
 
     /** Deletes the copies of a repeat scheduled on or after {@code scheduledFrom}. */
     @Modifying(flushAutomatically = true, clearAutomatically = true)

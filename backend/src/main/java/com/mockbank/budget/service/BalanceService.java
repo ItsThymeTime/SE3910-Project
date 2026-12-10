@@ -16,6 +16,7 @@ import java.time.Clock;
 import java.time.LocalDate;
 import java.time.YearMonth;
 import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 
@@ -117,11 +118,38 @@ public class BalanceService {
     private void stopSeriesFrom(BalanceAdjustment chosen) {
         Long seriesId = chosen.getSeries().getId();
         LocalDate from = chosen.getScheduledDate();
+        deleteSplitOffRepeats(seriesId); // every repeat split off from this one starts after the chosen date
         adjustments.deleteSeriesFrom(seriesId, from); // clears the persistence context: reload the series below
         RecurringSeries series = recurringSeries.findById(seriesId).orElseThrow();
         series.setEndDate(from.minusDays(1));
         recurringSeries.save(series);
         deleteSeriesIfEmpty(seriesId);
+    }
+
+    /** The ids of every repeat split off from this one, directly or through other split-off repeats. */
+    private List<Long> splitOffRepeatIds(Long seriesId) {
+        List<Long> found = new ArrayList<>();
+        List<Long> level = recurringSeries.findIdsByPreviousSeriesId(seriesId);
+        while (!level.isEmpty()) {
+            found.addAll(level);
+            List<Long> next = new ArrayList<>();
+            for (Long id : level) {
+                next.addAll(recurringSeries.findIdsByPreviousSeriesId(id));
+            }
+            level = next;
+        }
+        return found;
+    }
+
+    /** Deletes every repeat split off from this one, with all of its copies. */
+    private void deleteSplitOffRepeats(Long seriesId) {
+        List<Long> ids = splitOffRepeatIds(seriesId);
+        if (ids.isEmpty()) {
+            return;
+        }
+        adjustments.deleteBySeriesIds(ids); // clears the persistence context
+        recurringSeries.deleteAllById(ids);
+        recurringSeries.flush();
     }
 
     private void deleteSeriesIfEmpty(Long seriesId) {
@@ -220,9 +248,15 @@ public class BalanceService {
             throw new IllegalArgumentException(
                     "Start after " + LONG_DATE.format(last) + ", the last earlier entry of this repeat");
         }
-        boolean takesFlag = chosen.isStartingBalance() || takesStartingBalance(user, entry.values());
+        Long seriesId = chosen.getSeries().getId();
+        List<Long> splitOff = splitOffRepeatIds(seriesId);
+        boolean splitOffHoldsFlag = !splitOff.isEmpty() && adjustments.existsBySeriesIdInAndStartingBalanceTrue(splitOff);
+        if (splitOffHoldsFlag && entry.values().type() != AdjustmentType.INCOME) {
+            throw new IllegalArgumentException("The starting balance is always an income");
+        }
+        boolean takesFlag = chosen.isStartingBalance() || splitOffHoldsFlag || takesStartingBalance(user, entry.values());
         stopSeriesFrom(chosen);
-        return saveEntry(user, entry, takesFlag);
+        return saveEntry(user, entry, takesFlag, seriesId);
     }
 
     /**
@@ -266,6 +300,11 @@ public class BalanceService {
      * {@code takesStartingBalance}, the entry (the first copy of a repeat) becomes the starting balance.
      */
     private SavedEntry saveEntry(User user, CheckedEntry entry, boolean takesStartingBalance) {
+        return saveEntry(user, entry, takesStartingBalance, null);
+    }
+
+    /** As above; a new repeat is linked to {@code previousSeriesId}, the repeat it replaces (null for none). */
+    private SavedEntry saveEntry(User user, CheckedEntry entry, boolean takesStartingBalance, Long previousSeriesId) {
         EntryValues checked = entry.values();
         if (!entry.isRepeat()) {
             BalanceAdjustment adjustment = new BalanceAdjustment(user, checked.date(), checked.amount(),
@@ -273,7 +312,9 @@ public class BalanceService {
             return new SavedEntry(takesStartingBalance ? saveAsStartingBalance(adjustment) : adjustments.save(adjustment),
                     null);
         }
-        RecurringSeries saved = recurringSeries.saveAndFlush(RecurringSeries.from(user, entry.rule()));
+        RecurringSeries created = RecurringSeries.from(user, entry.rule());
+        created.setPreviousSeriesId(previousSeriesId);
+        RecurringSeries saved = recurringSeries.saveAndFlush(created);
         copyWriter.insertCopies(user.getId(), saved.getId(), entry.dates(), checked.amount(), checked.type(),
                 checked.description());
         Long firstId = adjustments.findFirstBySeriesIdOrderByScheduledDateAscIdAsc(saved.getId()).orElseThrow().getId();
