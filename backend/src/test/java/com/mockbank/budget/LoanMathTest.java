@@ -55,6 +55,12 @@ class LoanMathTest {
                         "You're already $100.00 below your $300.00 savings goal this month. This loan would put you $50.00 further below."),
                 Arguments.of("200.00", "250.00", "300.00", LoanAdvice.ALREADY_BELOW_GOAL_NOW_BELOW_ZERO,
                         "You're already $100.00 below your $300.00 savings goal this month. This loan would put you $250.00 further below, and below zero, to -$50.00."),
+                // $0 with a goal is "not below zero yet", so a payment takes it below zero from there
+                Arguments.of("0.00", "10.00", "300.00", LoanAdvice.ALREADY_BELOW_GOAL_NOW_BELOW_ZERO,
+                        "You're already $300.00 below your $300.00 savings goal this month. This loan would put you $10.00 further below, and below zero, to -$10.00."),
+                // landing exactly on $0 when already below the goal is not "below zero"
+                Arguments.of("100.00", "100.00", "300.00", LoanAdvice.ALREADY_BELOW_GOAL,
+                        "You're already $200.00 below your $300.00 savings goal this month. This loan would put you $100.00 further below."),
                 Arguments.of("-20.00", "100.00", "300.00", LoanAdvice.ALREADY_BELOW_ZERO,
                         "Your savings this month are already below zero, at -$20.00. This loan would put you $100.00 further below zero."),
                 Arguments.of("843.60", "155.54", null, LoanAdvice.STILL_SAVING,

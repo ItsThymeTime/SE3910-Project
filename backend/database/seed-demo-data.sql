@@ -31,9 +31,12 @@ JOIN (
 WHERE u.username = 'demouser'
   AND NOT EXISTS (SELECT 1 FROM balance_adjustments b WHERE b.user_id = u.id);
 
--- demouser has a starting balance now, so no income is waiting to become one. (username is UNIQUE,
--- so MySQL Workbench's safe-update mode accepts this UPDATE.)
-UPDATE users SET awaiting_starting_balance = FALSE WHERE username = 'demouser';
+-- demouser has a starting balance now, so no income is waiting to become one. Only when demouser really has
+-- a flagged starting balance: on a re-run after a delete left the balance at $0 (which turns the marker back
+-- on), the marker stays on. (username is UNIQUE, so MySQL Workbench's safe-update mode accepts this UPDATE.)
+UPDATE users SET awaiting_starting_balance = FALSE
+WHERE username = 'demouser'
+  AND EXISTS (SELECT 1 FROM balance_adjustments b WHERE b.user_id = users.id AND b.starting_balance);
 
 -- The sample goal, unless one is already running today (not stopped, already started, not past its last month).
 INSERT INTO savings_goals (user_id, monthly_amount, start_date, start_day_total, months)

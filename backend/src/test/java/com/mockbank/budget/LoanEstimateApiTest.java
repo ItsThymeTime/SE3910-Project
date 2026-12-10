@@ -144,6 +144,20 @@ class LoanEstimateApiTest {
                 .andExpect(jsonPath("$.message").value(message));
     }
 
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+        "{\"loanAmount\":\"5000.00\",\"termMonths\":1,\"interestRate\":\"7.5\"}",
+        "{\"loanAmount\":\"5000.00\",\"termMonths\":360,\"interestRate\":\"7.5\"}",
+        "{\"loanAmount\":\"1000000.00\",\"termMonths\":36,\"interestRate\":\"7.5\"}",
+        "{\"loanAmount\":\"5000.00\",\"termMonths\":36,\"interestRate\":100}",
+        "{\"loanAmount\":\"5000.00\",\"termMonths\":36,\"interestRate\":0}",
+    })
+    void acceptedBoundaries(String json) throws Exception {
+        estimate(demoSession, json)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.monthlyPayment").exists());
+    }
+
     @Test
     void notLoggedIn() throws Exception {
         mvc.perform(post("/api/loan-estimate").with(csrf()).contentType(MediaType.APPLICATION_JSON).content(GOOD_BODY))
