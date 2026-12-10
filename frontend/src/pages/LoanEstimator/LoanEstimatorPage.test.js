@@ -63,6 +63,32 @@ test('the figures are announced through the live region', async () => {
   expect(region).toContainElement(screen.getByText('Monthly payment'));
 });
 
+test('field errors sit right under their box; the request error keeps its old place above the result', async () => {
+  // jsdom doesn't load CSS imports, so put the real stylesheet into the page to read the margins.
+  const fs = require('fs');
+  const path = require('path');
+  const style = document.createElement('style');
+  style.textContent = fs.readFileSync(path.join(__dirname, 'LoanEstimatorPage.css'), 'utf8');
+  document.head.appendChild(style);
+  try {
+    estimateLoan.mockRejectedValue(new Error('Failed to fetch'));
+    renderPage();
+    type(AMOUNT, '5000');
+    type(TERM, '361');
+    type(RATE, '7.5');
+    calculate();
+    const fieldError = screen.getByText('Enter a loan term from 1 to 360 months');
+    expect(getComputedStyle(fieldError).marginTop).toBe('6px');
+
+    type(TERM, '36');
+    calculate();
+    const requestError = await screen.findByRole('alert');
+    expect(getComputedStyle(requestError).marginTop).toBe('26px');
+  } finally {
+    style.remove();
+  }
+});
+
 test('an error is an alert outside the live region, so it is announced once', async () => {
   estimateLoan.mockRejectedValue(new ApiError(400, 'Use at most 2 decimal places'));
   renderPage();

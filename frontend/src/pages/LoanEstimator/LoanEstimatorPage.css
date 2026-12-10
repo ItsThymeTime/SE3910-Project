@@ -41,11 +41,15 @@
 }
 
 .loan-field-error,
-/* Sits just above the result area (not inside it): 26px = the result area's 20px top margin + the 6px it had there. */
 .loan-request-error {
-  margin: 26px 0 0;
+  margin: 6px 0 0;
   color: #b3261e;
   font-size: 0.88rem;
+}
+
+/* Sits just above the result area (not inside it): 26px = the result area's 20px top margin + the 6px it had there. */
+.loan-request-error {
+  margin-top: 26px;
 }
 
 .loan-calculate {
