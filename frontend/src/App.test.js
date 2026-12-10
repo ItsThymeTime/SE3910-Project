@@ -361,7 +361,7 @@ test('deleting from a day: OK returns to the calendar on the same month, with th
   deleteViaPopup(2);
 
   const done = await screen.findByRole('dialog', { name: 'Entry deleted' });
-  expect(deleteAdjustment).toHaveBeenCalledWith(2);
+  expect(deleteAdjustment).toHaveBeenCalledWith(2, 'ONE');
   fireEvent.click(within(done).getByRole('button', { name: 'OK' }));
 
   expect(screen.queryByRole('dialog')).not.toBeInTheDocument();

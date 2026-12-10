@@ -82,3 +82,10 @@
 .modal-button.delete-danger:focus-visible {
   outline-color: #c0392b;
 }
+
+.delete-scope-choices {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 12px;
+}

@@ -137,7 +137,7 @@ test('submitting the form only deletes when the text matches', () => {
   typeText('DELETE');
   submitForm();
   expect(deleteAdjustment).toHaveBeenCalledTimes(1);
-  expect(deleteAdjustment).toHaveBeenCalledWith(11);
+  expect(deleteAdjustment).toHaveBeenCalledWith(11, 'ONE');
 });
 
 test.each([
@@ -287,7 +287,7 @@ test('two identical entries: deleting the second sends its id', () => {
   typeText('DELETE');
   click('Delete entry');
 
-  expect(deleteAdjustment).toHaveBeenCalledWith(22);
+  expect(deleteAdjustment).toHaveBeenCalledWith(22, 'ONE');
 });
 
 test('if the chosen entry leaves the list, the choice is cleared', () => {
@@ -298,4 +298,129 @@ test('if the chosen entry leaves the list, the choice is cleared', () => {
 
   expect(select()).toHaveValue('');
   expect(button('Delete')).toBeDisabled();
+});
+
+const repeat = {
+  seriesId: 7, kind: 'EVERY_N_WEEKS', intervalWeeks: 2, monthDays: null, weekday: null,
+  weekOrdinals: null, startDate: '2026-12-04', endDate: null, scheduledDate: '2026-12-18',
+};
+const copy = { id: 31, date: '2026-12-18', amount: '1200.00', type: 'INCOME', planned: true, description: 'Paycheck', repeat };
+const withCopy = { dateKey: '2026-12-18', adjustments: [copy] };
+
+function toScope() {
+  choose(31);
+  click('Delete');
+}
+
+test('a single entry skips the scope step', () => {
+  renderDialog({ adjustments: [{ ...day[0], repeat: null }] });
+  toStepTwo();
+  expect(screen.getByRole('dialog', { name: 'Confirm deletion' })).toBeInTheDocument();
+});
+
+test('a copy shows the scope step, with the repeat line and focus on Delete only this entry', () => {
+  renderDialog(withCopy);
+  toScope();
+
+  expect(screen.getByRole('dialog', { name: 'This entry repeats' })).toBeInTheDocument();
+  expect(screen.getByText('Repeats Every 2 weeks, no end date')).toBeInTheDocument();
+  expect(button('Delete only this entry')).toHaveFocus();
+  expect(button('Delete this and all future entries')).toBeInTheDocument();
+});
+
+test.each([
+  ['Cancel', () => click('Cancel')],
+  ['Esc', pressEsc],
+  ['×', () => click('Close dialog')],
+])('%s on the scope step returns to the pick with the entry still chosen', (_, act) => {
+  const { onBack } = renderDialog(withCopy);
+  toScope();
+
+  act();
+
+  expect(screen.getByRole('dialog', { name: 'Delete an entry' })).toBeInTheDocument();
+  expect(select()).toHaveValue('31');
+  expect(onBack).not.toHaveBeenCalled();
+});
+
+test('the drop-down label ends with Repeats for copies', () => {
+  renderDialog(withCopy);
+  expect(within(select()).getAllByRole('option')[1].textContent).toBe('Paycheck · Income · +$1,200.00 · Repeats');
+});
+
+test('FUTURE shows the warning, sends FUTURE and reports Repeat stopped', async () => {
+  deleteAdjustment.mockResolvedValue(null);
+  const { onDeleted } = renderDialog(withCopy);
+  toScope();
+  click('Delete this and all future entries');
+
+  expect(screen.getByRole('dialog', { name: 'Confirm deletion' })).toBeInTheDocument();
+  expect(
+    screen.getByText("This will delete this entry and every later one in this repeat. Earlier ones stay. This can't be undone.")
+  ).toBeInTheDocument();
+  typeText('DELETE');
+  click('Delete entry');
+
+  await screen.findByRole('dialog', { name: 'Repeat stopped' });
+  expect(deleteAdjustment).toHaveBeenCalledWith(31, 'FUTURE');
+  expect(onDeleted).toHaveBeenCalledWith(copy);
+  expect(
+    screen.getByText(
+      (_, element) =>
+        element.tagName === 'P' &&
+        element.textContent === 'Paycheck (+$1,200.00) on December 18, 2026 and every later one were deleted.'
+    )
+  ).toBeInTheDocument();
+  expect(button('OK')).toHaveFocus();
+});
+
+test('ONE on a copy sends ONE and keeps the Entry deleted text', async () => {
+  deleteAdjustment.mockResolvedValue(null);
+  renderDialog(withCopy);
+  toScope();
+  click('Delete only this entry');
+  typeText('DELETE');
+  click('Delete entry');
+
+  await screen.findByRole('dialog', { name: 'Entry deleted' });
+  expect(deleteAdjustment).toHaveBeenCalledWith(31, 'ONE');
+});
+
+test.each(['Cancel', 'Esc'])('%s on confirm returns to the scope step for a copy', (how) => {
+  renderDialog(withCopy);
+  toScope();
+  click('Delete this and all future entries');
+
+  if (how === 'Cancel') {
+    click('Cancel');
+  } else {
+    pressEsc();
+  }
+
+  expect(screen.getByRole('dialog', { name: 'This entry repeats' })).toBeInTheDocument();
+  expect(button('Delete only this entry')).toHaveFocus();
+});
+
+test.each(['ONE', 'FUTURE'])('a 404 for scope %s returns to the pick with the message', async (scope) => {
+  deleteAdjustment.mockRejectedValue(new ApiError(404, 'gone'));
+  const { onEntryMissing } = renderDialog(withCopy);
+  toScope();
+  click(scope === 'ONE' ? 'Delete only this entry' : 'Delete this and all future entries');
+  typeText('DELETE');
+  click('Delete entry');
+
+  expect(await screen.findByRole('alert')).toHaveTextContent('This entry no longer exists. It may have been deleted already.');
+  expect(onEntryMissing).toHaveBeenCalledTimes(1);
+  expect(select()).toHaveValue('');
+});
+
+test.each(['ONE', 'FUTURE'])('a 401 for scope %s calls onSessionExpired', async (scope) => {
+  deleteAdjustment.mockRejectedValue(new ApiError(401, 'x'));
+  const { onSessionExpired } = renderDialog(withCopy);
+  toScope();
+  click(scope === 'ONE' ? 'Delete only this entry' : 'Delete this and all future entries');
+  typeText('DELETE');
+  click('Delete entry');
+
+  await waitFor(() => expect(onSessionExpired).toHaveBeenCalledTimes(1));
 });

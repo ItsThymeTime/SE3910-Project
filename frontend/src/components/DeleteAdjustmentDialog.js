@@ -1,44 +1,23 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import Modal from './Modal';
-import Marker from './Marker';
+import EntrySummary, { entryName, entryType, signedAmount } from './EntrySummary';
 import { deleteAdjustment } from '../services/adjustmentService';
 import { ApiError } from '../services/apiClient';
-import { formatLongDate, formatMoney, markerKind } from '../utils/calendarDates';
+import { formatLongDate, formatShortDate } from '../utils/calendarDates';
 import './DayDetailsDialog.css';
 import './DeleteAdjustmentDialog.css';
 
-const MINUS = '−';
 const CONFIRM_WORD = 'DELETE';
 const MISSING_MESSAGE = 'This entry no longer exists. It may have been deleted already.';
 
-const entryName = (adjustment) => adjustment.description || 'Balance change';
-const entryType = (adjustment) => (adjustment.type === 'INCOME' ? 'Income' : 'Expense');
-const entryKind = (adjustment) => `${entryType(adjustment)} · ${adjustment.planned ? 'Planned' : 'Unplanned'}`;
-const signedAmount = (adjustment) =>
-  `${adjustment.type === 'INCOME' ? '+' : MINUS}${formatMoney(adjustment.amount)}`;
-
-/** One entry as the day pop-up shows it: marker, name, "Expense · Unplanned", the long date, signed amount. */
-function EntrySummary({ adjustment }) {
-  const isIncome = adjustment.type === 'INCOME';
-  return (
-    <div className="delete-summary day-details-row">
-      <Marker kind={markerKind(adjustment)} />
-      <div className="day-details-text">
-        <span className="day-details-description">{entryName(adjustment)}</span>
-        <span className="day-details-kind">{entryKind(adjustment)}</span>
-        <span className="day-details-kind">{formatLongDate(adjustment.date)}</span>
-      </div>
-      <span className={`day-details-amount ${isIncome ? 'is-income' : 'is-expense'}`}>{signedAmount(adjustment)}</span>
-    </div>
-  );
-}
-
 /**
- * Deletes one of a day's entries, in one pop-up with three steps:
+ * Deletes one of a day's entries, in one pop-up with up to four steps:
  *   1. "Delete an entry": choose the entry from a drop-down (nothing chosen at first) and see its summary.
  *      Cancel (or ×, Esc, a click outside) calls onBack: the page reopens the day's pop-up.
+ *   1b. "This entry repeats" (only for a copy of a repeat): delete only this entry, or this and all future
+ *      ones. Cancel (or ×, Esc, a click outside) goes back to step 1 with the same entry still chosen.
  *   2. "Confirm deletion": type DELETE exactly, then "Delete entry". Cancel goes back to step 1 with the
- *      same entry still chosen. Nothing can leave this step while the delete is being sent.
+ *      same entry still chosen (for a copy: back to 1b). Nothing can leave this step while the delete is being sent.
  *   3. "Entry deleted": OK (or ×, Esc, a click outside) calls onDone: the page returns to the calendar.
  *
  * adjustments is the day's live list from the page, so it shrinks once the month reloads. Steps 2 and 3
@@ -47,7 +26,8 @@ function EntrySummary({ adjustment }) {
  * says what happened.
  */
 function DeleteAdjustmentDialog({ dateKey, adjustments, onDeleted, onEntryMissing, onBack, onDone, onSessionExpired }) {
-  const [step, setStep] = useState('pick'); // 'pick' | 'confirm' | 'done'
+  const [step, setStep] = useState('pick'); // 'pick' | 'scope' | 'confirm' | 'done'
+  const [scope, setScope] = useState('ONE'); // 'ONE' | 'FUTURE'
   const [chosenId, setChosenId] = useState(null);
   const [pending, setPending] = useState(null); // copy of the entry being confirmed (step 2)
   const [deleted, setDeleted] = useState(null); // copy of the entry that was deleted (step 3)
@@ -62,6 +42,7 @@ function DeleteAdjustmentDialog({ dateKey, adjustments, onDeleted, onEntryMissin
   const selectRef = useRef(null);
   const boxRef = useRef(null);
   const okRef = useRef(null);
+  const scopeRef = useRef(null);
   const firstRender = useRef(true);
 
   // A chosen entry that has left the list (e.g. after a reload) no longer counts as chosen.
@@ -73,7 +54,7 @@ function DeleteAdjustmentDialog({ dateKey, adjustments, onDeleted, onEntryMissin
       firstRender.current = false;
       return;
     }
-    const target = { pick: selectRef, confirm: boxRef, done: okRef }[step];
+    const target = { pick: selectRef, scope: scopeRef, confirm: boxRef, done: okRef }[step];
     target.current?.focus();
   }, [step]);
 
@@ -82,11 +63,28 @@ function DeleteAdjustmentDialog({ dateKey, adjustments, onDeleted, onEntryMissin
     setShowMissing(false);
   }
 
-  function toConfirm() {
-    setPending(chosen);
+  function toConfirm(chosenScope) {
+    setScope(chosenScope);
     setTyped('');
     setError('');
     setStep('confirm');
+  }
+
+  function startDelete() {
+    setPending(chosen);
+    if (chosen.repeat) {
+      setStep('scope');
+    } else {
+      toConfirm('ONE');
+    }
+  }
+
+  function backFromConfirm() {
+    if (deletingRef.current) {
+      return;
+    }
+    setError('');
+    setStep(pending.repeat ? 'scope' : 'pick');
   }
 
   function backToPick() {
@@ -106,7 +104,7 @@ function DeleteAdjustmentDialog({ dateKey, adjustments, onDeleted, onEntryMissin
     setIsDeleting(true);
     setError('');
     try {
-      await deleteAdjustment(pending.id);
+      await deleteAdjustment(pending.id, scope);
       setDeleted(pending);
       setStep('done');
       onDeleted(pending);
@@ -127,6 +125,22 @@ function DeleteAdjustmentDialog({ dateKey, adjustments, onDeleted, onEntryMissin
     }
   }
 
+  if (step === 'done' && scope === 'FUTURE') {
+    return (
+      <Modal title="Repeat stopped" onClose={onDone}>
+        <p className="delete-done">
+          <strong>{entryName(deleted)}</strong> ({signedAmount(deleted)}) on {formatShortDate(deleted.date)} and every later one were
+          deleted.
+        </p>
+        <div className="modal-actions">
+          <button type="button" className="modal-button" onClick={onDone} ref={okRef}>
+            OK
+          </button>
+        </div>
+      </Modal>
+    );
+  }
+
   if (step === 'done') {
     return (
       <Modal title="Entry deleted" onClose={onDone}>
@@ -142,12 +156,37 @@ function DeleteAdjustmentDialog({ dateKey, adjustments, onDeleted, onEntryMissin
     );
   }
 
+  if (step === 'scope') {
+    return (
+      <Modal title="This entry repeats" onClose={backToPick}>
+        <EntrySummary adjustment={pending} />
+        <div className="delete-scope-choices">
+          <button type="button" className="modal-button" onClick={() => toConfirm('ONE')} ref={scopeRef}>
+            Delete only this entry
+          </button>
+          <button type="button" className="modal-button" onClick={() => toConfirm('FUTURE')}>
+            Delete this and all future entries
+          </button>
+        </div>
+        <div className="modal-actions">
+          <button type="button" className="modal-link" onClick={backToPick}>
+            Cancel
+          </button>
+        </div>
+      </Modal>
+    );
+  }
+
   if (step === 'confirm') {
     return (
-      <Modal title="Confirm deletion" onClose={backToPick}>
+      <Modal title="Confirm deletion" onClose={backFromConfirm}>
         <form className="delete-form" onSubmit={handleDelete} noValidate>
           <EntrySummary adjustment={pending} />
-          <p className="delete-warning">This can't be undone.</p>
+          <p className="delete-warning">
+            {scope === 'FUTURE'
+              ? "This will delete this entry and every later one in this repeat. Earlier ones stay. This can't be undone."
+              : "This can't be undone."}
+          </p>
           <label htmlFor={boxId}>
             Type <strong>{CONFIRM_WORD}</strong> to confirm
           </label>
@@ -168,7 +207,7 @@ function DeleteAdjustmentDialog({ dateKey, adjustments, onDeleted, onEntryMissin
             </p>
           )}
           <div className="modal-actions">
-            <button type="button" className="modal-link" onClick={backToPick} disabled={isDeleting}>
+            <button type="button" className="modal-link" onClick={backFromConfirm} disabled={isDeleting}>
               Cancel
             </button>
             <button
@@ -203,7 +242,7 @@ function DeleteAdjustmentDialog({ dateKey, adjustments, onDeleted, onEntryMissin
             </option>
             {adjustments.map((adjustment) => (
               <option key={adjustment.id} value={String(adjustment.id)}>
-                {`${entryName(adjustment)} · ${entryType(adjustment)} · ${signedAmount(adjustment)}`}
+                {`${entryName(adjustment)} · ${entryType(adjustment)} · ${signedAmount(adjustment)}${adjustment.repeat ? ' · Repeats' : ''}`}
               </option>
             ))}
           </select>
@@ -219,7 +258,7 @@ function DeleteAdjustmentDialog({ dateKey, adjustments, onDeleted, onEntryMissin
           Cancel
         </button>
         {adjustments.length > 0 && (
-          <button type="button" className="modal-button" onClick={toConfirm} disabled={!chosen}>
+          <button type="button" className="modal-button" onClick={startDelete} disabled={!chosen}>
             Delete
           </button>
         )}
