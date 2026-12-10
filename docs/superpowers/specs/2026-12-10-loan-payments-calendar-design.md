@@ -55,7 +55,7 @@ The estimator answers "what would this loan do to my savings?" for one month. Pu
    - Sentence: "This will add 36 payments of $155.54 to your calendar, from January 15, 2027 to December 15, 2029." For a 1-month loan: "This will add 1 payment of $155.54 to your calendar, on January 15, 2027."
    - Buttons **Continue editing** (back to step 1, values kept) and **Confirm** (saves). While saving, Confirm is disabled and a second click does nothing. A save error is shown in the pop-up with `role="alert"`.
 4. **After Confirm.** The pop-up closes and the user stays on the Estimator. The result (figures, advice, button) is replaced by a confirmation, `role="status"`: "Added to your calendar: 36 payments of $155.54 a month, starting January 15, 2027." (1-month loan: "Added to your calendar: 1 payment of $155.54 on January 15, 2027.") The balance panel and the calendar's markers refresh in the background, as after adding an entry. The confirmation stays until an input changes or Calculate is pressed. Because no result is shown any more, the page does not recalculate when the refreshed `/api/me` arrives, so no advice ever counts the new payments twice.
-5. **On the calendar.** Each payment is a planned expense with the chosen description and the "↻ Repeats monthly on the 15th, until December 15, 2029" line (or "on the last day"). Edit and delete offer "only this entry" / "this and all future entries", like any repeat.
+5. **On the calendar.** Each payment is a planned expense with the chosen description and the "↻ Repeats monthly on the 15th" line (or "monthly on the last day"). Edit and delete offer "only this entry" / "this and all future entries", like any repeat.
 
 ### Date rules
 
