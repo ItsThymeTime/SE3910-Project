@@ -9,7 +9,7 @@ const adjustments = [
 function renderDialog(overrides = {}) {
   const onClose = jest.fn();
   render(
-    <DayDetailsDialog dateKey="2026-12-01" adjustments={adjustments} onClose={onClose} onAdd={jest.fn()} onDelete={jest.fn()} {...overrides} />
+    <DayDetailsDialog dateKey="2026-12-01" adjustments={adjustments} onClose={onClose} onAdd={jest.fn()} onDelete={jest.fn()} onEdit={jest.fn()} {...overrides} />
   );
   return onClose;
 }
@@ -88,12 +88,12 @@ test('moves focus into the dialog when it opens', () => {
   expect(screen.getByRole('dialog')).toContainElement(document.activeElement);
 });
 
-test('a day with entries offers Delete entry first in the button row, and it calls onDelete', () => {
+test('a day with entries offers Edit entry then Delete entry first in the button row, and it calls onDelete', () => {
   const onDelete = jest.fn();
   renderDialog({ onDelete });
 
   const names = within(screen.getByRole('dialog')).getAllByRole('button').map((button) => button.textContent === '×' ? button.getAttribute('aria-label') : button.textContent);
-  expect(names).toEqual(['Close dialog', 'Delete entry', 'Add income/expense', 'Close']);
+  expect(names).toEqual(['Close dialog', 'Edit entry', 'Delete entry', 'Add income/expense', 'Close']);
 
   fireEvent.click(screen.getByRole('button', { name: 'Delete entry' }));
   expect(onDelete).toHaveBeenCalledTimes(1);
@@ -103,4 +103,28 @@ test('an empty day has no Delete entry button', () => {
   renderDialog({ adjustments: [] });
 
   expect(screen.queryByRole('button', { name: 'Delete entry' })).toBeNull();
+});
+
+test('Edit entry calls onEdit', () => {
+  const onEdit = jest.fn();
+  renderDialog({ onEdit });
+
+  fireEvent.click(screen.getByRole('button', { name: 'Edit entry' }));
+
+  expect(onEdit).toHaveBeenCalledTimes(1);
+});
+
+test('an empty day has no Edit entry button', () => {
+  renderDialog({ adjustments: [] });
+
+  expect(screen.queryByRole('button', { name: 'Edit entry' })).toBeNull();
+});
+
+test('a repeating copy shows what it repeats and a single entry does not', () => {
+  const repeat = { seriesId: 7, kind: 'EVERY_N_WEEKS', intervalWeeks: 2, monthDays: null, weekday: null, weekOrdinals: null, startDate: '2026-12-01', endDate: null, scheduledDate: '2026-12-01' };
+  renderDialog({ adjustments: [{ ...adjustments[1], repeat }, { ...adjustments[0], repeat: null }] });
+
+  const rows = screen.getAllByRole('listitem');
+  expect(within(rows[0]).getByText('\u21bb Repeats every 2 weeks')).toBeInTheDocument();
+  expect(within(rows[1]).queryByText(/Repeats/)).toBeNull();
 });

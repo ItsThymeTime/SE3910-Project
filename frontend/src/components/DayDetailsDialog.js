@@ -1,6 +1,7 @@
 import Modal from './Modal';
 import Marker from './Marker';
 import { formatLongDate, formatMoney, markerKind } from '../utils/calendarDates';
+import { repeatPhrase } from '../utils/repeats';
 import './DayDetailsDialog.css';
 
 const MINUS = '−';
@@ -8,10 +9,11 @@ const MINUS = '−';
 /**
  * One day's balance changes: marker, description, "Income · Unplanned", and the amount in
  * green (+) or red (−). An empty day says so. "Add income/expense" calls onAdd (the page then
- * opens the add pop-up with this day's date). Only a day with entries shows "Delete entry", on the
- * left of the button row; it calls onDelete (the page then opens the delete pop-up for this day).
+ * opens the add pop-up with this day's date). Only a day with entries shows "Edit entry" and
+ * "Delete entry", on the left of the button row; they call onEdit and onDelete (the page then opens
+ * the matching pop-up for this day). A repeating entry gets a "↻ Repeats every 2 weeks" line.
  */
-function DayDetailsDialog({ dateKey, adjustments, onClose, onAdd, onDelete }) {
+function DayDetailsDialog({ dateKey, adjustments, onClose, onAdd, onDelete, onEdit }) {
   return (
     <Modal title={formatLongDate(dateKey)} onClose={onClose}>
       {adjustments.length === 0 ? (
@@ -28,6 +30,9 @@ function DayDetailsDialog({ dateKey, adjustments, onClose, onAdd, onDelete }) {
                   <span className="day-details-kind">
                     {isIncome ? 'Income' : 'Expense'} · {adjustment.planned ? 'Planned' : 'Unplanned'}
                   </span>
+                  {adjustment.repeat && (
+                    <span className="day-details-kind">↻ Repeats {repeatPhrase(adjustment.repeat)}</span>
+                  )}
                 </div>
                 <span className={`day-details-amount ${isIncome ? 'is-income' : 'is-expense'}`}>
                   {isIncome ? '+' : MINUS}
@@ -40,9 +45,14 @@ function DayDetailsDialog({ dateKey, adjustments, onClose, onAdd, onDelete }) {
       )}
       <div className="modal-actions day-details-actions">
         {adjustments.length > 0 && (
-          <button type="button" className="modal-link day-details-delete" onClick={onDelete}>
-            Delete entry
-          </button>
+          <>
+            <button type="button" className="modal-link" onClick={onEdit}>
+              Edit entry
+            </button>
+            <button type="button" className="modal-link day-details-delete" onClick={onDelete}>
+              Delete entry
+            </button>
+          </>
         )}
         <button type="button" className="modal-link" onClick={onAdd}>
           Add income/expense
