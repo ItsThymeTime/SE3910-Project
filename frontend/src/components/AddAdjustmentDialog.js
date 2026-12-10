@@ -4,6 +4,7 @@ import Marker from './Marker';
 import {
   dateKeyError,
   formatLongDate,
+  formatShortDate,
   formatMoney,
   markerKind,
   parseAmountInput,
@@ -12,11 +13,6 @@ import {
 import { addAdjustment } from '../services/adjustmentService';
 import { ApiError } from '../services/apiClient';
 import './AddAdjustmentDialog.css';
-
-/** "December 15, 2026" (no weekday), for the "when it counts" sentence. */
-function shortDate(key) {
-  return parseDateKey(key).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
-}
 
 /** Checks every field at once. Returns { errors, amount } where amount is the cleaned value when valid. */
 function validate(form) {
@@ -133,7 +129,7 @@ function AddAdjustmentDialog({ initialDate, todayKey, onSaved, onClose, onSessio
   if (step === 'confirm') {
     const isIncome = form.type === 'INCOME';
     const money = formatMoney(cleanAmount);
-    const when = form.date > todayKey ? `on ${shortDate(form.date)}` : 'now';
+    const when = form.date > todayKey ? `on ${formatShortDate(form.date)}` : 'now';
     const sentence = isIncome
       ? `This will add ${money} to your balance ${when}.`
       : `This will subtract ${money} from your balance ${when}.`;

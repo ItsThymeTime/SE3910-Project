@@ -54,6 +54,11 @@ export function formatYearMonth(yearMonth) {
   return monthLabel(year, month);
 }
 
+/** "December 15, 2026" (no weekday). */
+export function formatShortDate(key) {
+  return parseDateKey(key).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
+}
+
 export function formatLongDate(key) {
   return parseDateKey(key).toLocaleDateString('en-US', {
     weekday: 'long',
