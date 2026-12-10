@@ -11,3 +11,26 @@ import { apiRequest } from './apiClient';
 export function estimateLoan({ loanAmount, termMonths, interestRate }) {
   return apiRequest('/api/loan-estimate', { method: 'POST', body: { loanAmount, termMonths, interestRate } });
 }
+
+// "Loan payment plan" =
+//   { monthlyPayment: "155.54", paymentCount: 36, firstPaymentDate: "2027-01-15", lastPaymentDate: "2029-12-15",
+//     firstDates: ["2027-01-15", "2027-02-15", "2027-03-15"], description: "Loan payment" }
+
+/**
+ * Works out a loan's payments from a first payment date; saves nothing.
+ * { loanAmount, termMonths, interestRate, firstPaymentDate: "2027-01-15", description }. 400 with a message for bad values.
+ */
+export function checkLoanPayments({ loanAmount, termMonths, interestRate, firstPaymentDate, description }) {
+  return apiRequest('/api/loan-payments/check', {
+    method: 'POST',
+    body: { loanAmount, termMonths, interestRate, firstPaymentDate, description },
+  });
+}
+
+/** Puts the loan's payments on the calendar as one monthly repeat. Same body as checkLoanPayments; 201 with the plan. */
+export function addLoanPayments({ loanAmount, termMonths, interestRate, firstPaymentDate, description }) {
+  return apiRequest('/api/loan-payments', {
+    method: 'POST',
+    body: { loanAmount, termMonths, interestRate, firstPaymentDate, description },
+  });
+}
