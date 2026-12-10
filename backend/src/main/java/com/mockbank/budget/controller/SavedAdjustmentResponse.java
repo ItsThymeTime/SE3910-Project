@@ -9,7 +9,7 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 
 /**
- * The answer to adding an entry: the entry (the first copy of a repeat) and how many copies were saved.
+ * The answer to adding or editing an entry: the entry (the first copy of a repeat) and how many copies were saved.
  * repeatCount is always written, as null for a single entry.
  */
 public record SavedAdjustmentResponse(

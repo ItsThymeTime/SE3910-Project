@@ -15,7 +15,9 @@ import java.math.RoundingMode;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.YearMonth;
+import java.time.format.DateTimeFormatter;
 import java.util.List;
+import java.util.Locale;
 
 /**
  * Balance rules. The balance is never stored: it is the sum of a user's adjustments dated
@@ -28,6 +30,8 @@ public class BalanceService {
     private static final LocalDate MIN_DATE = LocalDate.of(2000, 1, 1);
     private static final LocalDate MAX_DATE = LocalDate.of(2100, 12, 31);
     private static final int MAX_DESCRIPTION_LENGTH = 100; // the description column is VARCHAR(100)
+    private static final String AMOUNT_MESSAGE = "Amount must be more than $0.00";
+    private static final DateTimeFormatter LONG_DATE = DateTimeFormatter.ofPattern("MMMM d, yyyy", Locale.US);
 
     private final BalanceAdjustmentRepository adjustments;
     private final RecurringSeriesRepository recurringSeries;
@@ -160,15 +164,84 @@ public class BalanceService {
      */
     @Transactional
     public SavedEntry addEntry(User user, EntryValues values, RepeatRequest repeat) {
-        EntryValues checked = checkEntry(values);
-        // Read the marker from the database, not from the passed-in User, which may be stale.
-        boolean awaiting = users.findById(user.getId()).orElseThrow().isAwaitingStartingBalance();
-        boolean takesStartingBalance = checked.type() == AdjustmentType.INCOME && awaiting;
+        CheckedEntry entry = checkEntry(values, repeat);
+        return saveEntry(user, entry, takesStartingBalance(user, entry.values()));
+    }
+
+    /**
+     * Edits one of the user's own entries. A single entry is updated in place, or, when a repeat is sent,
+     * replaced by that repeat (the scope is ignored). A copy of a repeat with ONE gets the new date, amount and
+     * description and stays a copy of its repeat. A copy with FUTURE stops its repeat from the copy's scheduled
+     * date on, and the body is then saved as if it were added. The whole body is checked before anything is
+     * deleted. An edit never turns the wait for a starting balance on; when it replaces the starting-balance
+     * entry with new rows, the first of them takes the flag. An id that doesn't exist and an id that belongs to
+     * another user both throw AdjustmentNotFoundException, and nothing changes.
+     */
+    @Transactional
+    public SavedEntry editEntry(User user, Long id, ChangeScope scope, EntryValues values, RepeatRequest repeat) {
+        BalanceAdjustment found = adjustments.findWithSeriesByIdAndUserId(id, user.getId())
+                .orElseThrow(AdjustmentNotFoundException::new);
+        if (found.isStartingBalance() && values.type() != AdjustmentType.INCOME) {
+            throw new IllegalArgumentException("The starting balance is always an income");
+        }
+        if (found.getSeries() == null) {
+            return editSingle(user, found, values, repeat);
+        }
+        return scope == ChangeScope.FUTURE ? replaceFuture(user, found, values, repeat) : editOneCopy(found, values);
+    }
+
+    private SavedEntry editSingle(User user, BalanceAdjustment single, EntryValues values, RepeatRequest repeat) {
+        CheckedEntry entry = checkEntry(values, repeat);
+        if (!entry.isRepeat()) {
+            EntryValues checked = entry.values();
+            single.update(checked.date(), checked.amount(), checked.type(), checked.planned(), checked.description());
+            return new SavedEntry(single, null);
+        }
+        boolean takesFlag = single.isStartingBalance() || takesStartingBalance(user, entry.values());
+        adjustments.delete(single);
+        adjustments.flush();
+        return saveEntry(user, entry, takesFlag);
+    }
+
+    /** Only the date, amount and description change: the copy stays a planned entry of its repeat. */
+    private SavedEntry editOneCopy(BalanceAdjustment copy, EntryValues values) {
+        checkAmount(values.amount(), AMOUNT_MESSAGE);
+        checkDate(values.date());
+        copy.update(values.date(), twoDecimals(values.amount()), copy.getType(), true,
+                cleanDescription(values.description()));
+        return new SavedEntry(copy, null);
+    }
+
+    /** Stops the chosen copy's repeat from its scheduled date on, then saves the body as a new entry. */
+    private SavedEntry replaceFuture(User user, BalanceAdjustment chosen, EntryValues values, RepeatRequest repeat) {
+        CheckedEntry entry = checkEntry(values, repeat);
+        LocalDate last = adjustments.lastScheduledBefore(chosen.getSeries().getId(), chosen.getScheduledDate());
+        if (last != null && !entry.values().date().isAfter(last)) {
+            throw new IllegalArgumentException(
+                    "Start after " + LONG_DATE.format(last) + ", the last earlier entry of this repeat");
+        }
+        boolean takesFlag = chosen.isStartingBalance() || takesStartingBalance(user, entry.values());
+        stopSeriesFrom(chosen);
+        return saveEntry(user, entry, takesFlag);
+    }
+
+    /**
+     * The values of a new entry after every check, and for a repeat also its rule and dates.
+     *
+     * @param rule  null for a single entry
+     * @param dates null for a single entry, otherwise at least one date
+     */
+    private record CheckedEntry(EntryValues values, RepeatRule rule, List<LocalDate> dates) {
+        boolean isRepeat() {
+            return rule != null;
+        }
+    }
+
+    /** Checks a new entry and its repeat, if any, without saving anything. */
+    private CheckedEntry checkEntry(EntryValues values, RepeatRequest repeat) {
+        EntryValues checked = checkValues(values);
         if (repeat == null) {
-            BalanceAdjustment adjustment = new BalanceAdjustment(user, checked.date(), checked.amount(),
-                    checked.type(), checked.planned(), checked.description());
-            return new SavedEntry(takesStartingBalance ? saveAsStartingBalance(adjustment) : adjustments.save(adjustment),
-                    null);
+            return new CheckedEntry(checked, null, null);
         }
         if (!checked.planned()) {
             throw new IllegalArgumentException("Repeats are always planned");
@@ -178,8 +251,30 @@ public class BalanceService {
         if (dates.isEmpty()) {
             throw new IllegalArgumentException("This repeat has no dates before its end date");
         }
-        RecurringSeries saved = recurringSeries.saveAndFlush(RecurringSeries.from(user, rule));
-        copyWriter.insertCopies(user.getId(), saved.getId(), dates, checked.amount(), checked.type(),
+        return new CheckedEntry(checked, rule, dates);
+    }
+
+    /** True when a new income would become the starting balance by the add rules: the user is waiting for one. */
+    private boolean takesStartingBalance(User user, EntryValues checked) {
+        // Read the marker from the database, not from the passed-in User, which may be stale.
+        return checked.type() == AdjustmentType.INCOME
+                && users.findById(user.getId()).orElseThrow().isAwaitingStartingBalance();
+    }
+
+    /**
+     * Saves a checked entry: one adjustment, or a series and one planned copy per date. With
+     * {@code takesStartingBalance}, the entry (the first copy of a repeat) becomes the starting balance.
+     */
+    private SavedEntry saveEntry(User user, CheckedEntry entry, boolean takesStartingBalance) {
+        EntryValues checked = entry.values();
+        if (!entry.isRepeat()) {
+            BalanceAdjustment adjustment = new BalanceAdjustment(user, checked.date(), checked.amount(),
+                    checked.type(), checked.planned(), checked.description());
+            return new SavedEntry(takesStartingBalance ? saveAsStartingBalance(adjustment) : adjustments.save(adjustment),
+                    null);
+        }
+        RecurringSeries saved = recurringSeries.saveAndFlush(RecurringSeries.from(user, entry.rule()));
+        copyWriter.insertCopies(user.getId(), saved.getId(), entry.dates(), checked.amount(), checked.type(),
                 checked.description());
         Long firstId = adjustments.findFirstBySeriesIdOrderByScheduledDateAscIdAsc(saved.getId()).orElseThrow().getId();
         if (takesStartingBalance) {
@@ -188,33 +283,46 @@ public class BalanceService {
             setAwaitingStartingBalance(user.getId(), false);
         }
         return new SavedEntry(adjustments.findWithSeriesByIdAndUserId(firstId, user.getId()).orElseThrow(),
-                dates.size());
+                entry.dates().size());
     }
 
     /** Checks every value of a new entry and returns them cleaned up: two-decimal amount, trimmed description. */
-    private EntryValues checkEntry(EntryValues values) {
-        checkAmount(values.amount(), "Amount must be more than $0.00");
-        if (values.date() == null) {
-            throw new IllegalArgumentException("Enter a date");
-        }
-        if (values.date().isBefore(MIN_DATE) || values.date().isAfter(MAX_DATE)) {
-            throw new IllegalArgumentException("Enter a date between 2000 and 2100");
-        }
+    private EntryValues checkValues(EntryValues values) {
+        checkAmount(values.amount(), AMOUNT_MESSAGE);
+        checkDate(values.date());
         if (values.type() == null) {
             throw new IllegalArgumentException("Choose Income or Expense");
         }
         if (values.planned() == null) {
             throw new IllegalArgumentException("Choose Planned or Unplanned");
         }
-        String cleanDescription = values.description() == null ? null : values.description().strip();
-        if (cleanDescription != null && cleanDescription.isEmpty()) {
-            cleanDescription = null;
+        return new EntryValues(values.date(), twoDecimals(values.amount()), values.type(), values.planned(),
+                cleanDescription(values.description()));
+    }
+
+    private static void checkDate(LocalDate date) {
+        if (date == null) {
+            throw new IllegalArgumentException("Enter a date");
         }
-        if (cleanDescription != null && cleanDescription.length() > MAX_DESCRIPTION_LENGTH) {
+        if (date.isBefore(MIN_DATE) || date.isAfter(MAX_DATE)) {
+            throw new IllegalArgumentException("Enter a date between 2000 and 2100");
+        }
+    }
+
+    /** The description trimmed, null when blank; at most 100 characters. */
+    private static String cleanDescription(String description) {
+        String clean = description == null ? null : description.strip();
+        if (clean != null && clean.isEmpty()) {
+            clean = null;
+        }
+        if (clean != null && clean.length() > MAX_DESCRIPTION_LENGTH) {
             throw new IllegalArgumentException("Description can be at most 100 characters");
         }
-        return new EntryValues(values.date(), values.amount().setScale(2, RoundingMode.UNNECESSARY), values.type(),
-                values.planned(), cleanDescription);
+        return clean;
+    }
+
+    private static BigDecimal twoDecimals(BigDecimal amount) {
+        return amount.setScale(2, RoundingMode.UNNECESSARY);
     }
 
     /** Makes this income the user's one starting balance: the old flag is cleared and the marker turned off. */

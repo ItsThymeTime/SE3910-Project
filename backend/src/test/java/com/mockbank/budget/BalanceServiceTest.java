@@ -459,4 +459,193 @@ class BalanceServiceTest {
         assertThat(balanceService.currentBalance(user.getId())).isEqualTo(new BigDecimal("0.00"));
         assertThat(users.findById(user.getId()).orElseThrow().isAwaitingStartingBalance()).isTrue();
     }
+
+    // ----- editing -----
+
+    private SavedEntry edit(Long id, ChangeScope scope, EntryValues values, RepeatRequest repeat) {
+        return balanceService.editEntry(user, id, scope, values, repeat);
+    }
+
+    @Test
+    void singleEditedInPlaceKeepsId() {
+        BalanceAdjustment single = addVia("2026-12-01", "10.00", EXPENSE);
+
+        SavedEntry saved = edit(single.getId(), ChangeScope.ONE,
+                new EntryValues(LocalDate.parse("2026-12-03"), new BigDecimal("12.5"), INCOME, false, "  Edited  "), null);
+
+        assertThat(saved.first().getId()).isEqualTo(single.getId());
+        assertThat(saved.repeatCount()).isNull();
+        BalanceAdjustment stored = adjustments.findById(single.getId()).orElseThrow();
+        assertThat(stored.getAdjustmentDate()).isEqualTo(LocalDate.parse("2026-12-03"));
+        assertThat(stored.getAmount()).isEqualTo(new BigDecimal("12.50"));
+        assertThat(stored.getType()).isEqualTo(INCOME);
+        assertThat(stored.isPlanned()).isFalse();
+        assertThat(stored.getDescription()).isEqualTo("Edited");
+        assertThat(adjustments.count()).isEqualTo(1);
+        // an in-place edit never changes a flag, even an expense turned into an income while waiting
+        assertThat(stored.isStartingBalance()).isFalse();
+        assertThat(markerOn()).isTrue();
+    }
+
+    @Test
+    void singleBecomesRepeat() {
+        BalanceAdjustment single = addVia("2026-12-01", "10.00", EXPENSE);
+
+        // the scope is ignored for a single entry
+        SavedEntry saved = edit(single.getId(), ChangeScope.FUTURE, planned("2026-12-02", "20.00", EXPENSE),
+                weeklyUntil("2026-12-23"));
+
+        assertThat(saved.repeatCount()).isEqualTo(4); // 12-02, 12-09, 12-16 and 12-23
+        assertThat(saved.first().getAdjustmentDate()).isEqualTo(LocalDate.parse("2026-12-02"));
+        assertThat(saved.first().getSeries()).isNotNull();
+        assertThat(adjustments.findById(single.getId())).isEmpty();
+        assertThat(remainingDates()).containsExactly(LocalDate.parse("2026-12-02"), LocalDate.parse("2026-12-09"),
+                LocalDate.parse("2026-12-16"), LocalDate.parse("2026-12-23"));
+    }
+
+    @Test
+    void flaggedSingleBecomesRepeatMovesFlagToFirstCopy() {
+        BalanceAdjustment first = addVia("2026-12-01", "500.00", INCOME);
+        assertThat(first.isStartingBalance()).isTrue();
+
+        SavedEntry saved = edit(first.getId(), ChangeScope.ONE, planned("2026-12-04", "500.00", INCOME),
+                weeklyUntil("2026-12-25"));
+
+        assertThat(saved.first().getAdjustmentDate()).isEqualTo(LocalDate.parse("2026-12-04"));
+        assertThat(saved.first().isStartingBalance()).isTrue();
+        assertThat(flaggedCount()).isEqualTo(1);
+        assertThat(markerOn()).isFalse();
+    }
+
+    @Test
+    void flaggedTypeChange400() {
+        BalanceAdjustment first = addVia("2026-12-01", "500.00", INCOME);
+
+        assertThatThrownBy(() -> edit(first.getId(), ChangeScope.ONE, planned("2026-12-01", "500.00", EXPENSE), null))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("The starting balance is always an income");
+
+        BalanceAdjustment stored = adjustments.findById(first.getId()).orElseThrow();
+        assertThat(stored.getType()).isEqualTo(INCOME);
+        assertThat(stored.isStartingBalance()).isTrue();
+    }
+
+    @Test
+    void oneMovesCopyKeepsSchedule() {
+        balanceService.addEntry(user, planned("2026-12-01", "10.00", EXPENSE), weeklyUntil("2026-12-22"));
+        BalanceAdjustment copy = copyScheduled("2026-12-15");
+        Long seriesId = copy.getSeries().getId();
+
+        SavedEntry saved = edit(copy.getId(), ChangeScope.ONE,
+                new EntryValues(LocalDate.parse("2026-12-17"), new BigDecimal("12"), EXPENSE, true, "Moved"), null);
+
+        assertThat(saved.first().getId()).isEqualTo(copy.getId());
+        assertThat(saved.repeatCount()).isNull();
+        BalanceAdjustment stored = adjustments.findById(copy.getId()).orElseThrow();
+        assertThat(stored.getAdjustmentDate()).isEqualTo(LocalDate.parse("2026-12-17"));
+        assertThat(stored.getAmount()).isEqualTo(new BigDecimal("12.00"));
+        assertThat(stored.getDescription()).isEqualTo("Moved");
+        assertThat(stored.getSeries().getId()).isEqualTo(seriesId);
+        assertThat(stored.getScheduledDate()).isEqualTo(LocalDate.parse("2026-12-15"));
+        assertThat(remainingDates()).containsExactly(LocalDate.parse("2026-12-01"), LocalDate.parse("2026-12-08"),
+                LocalDate.parse("2026-12-17"), LocalDate.parse("2026-12-22"));
+        assertThat(adjustments.findAll().stream().filter(a -> !a.getId().equals(copy.getId())))
+                .allSatisfy(a -> {
+                    assertThat(a.getAmount()).isEqualTo(new BigDecimal("10.00"));
+                    assertThat(a.getDescription()).isEqualTo("Pay");
+                    assertThat(a.getAdjustmentDate()).isEqualTo(a.getScheduledDate());
+                });
+    }
+
+    @Test
+    void oneIgnoresTypeAndRepeat() {
+        balanceService.addEntry(user, planned("2026-12-01", "10.00", EXPENSE), weeklyUntil("2026-12-22"));
+        BalanceAdjustment copy = copyScheduled("2026-12-08");
+        Long seriesId = copy.getSeries().getId();
+
+        SavedEntry saved = edit(copy.getId(), ChangeScope.ONE,
+                new EntryValues(LocalDate.parse("2026-12-08"), new BigDecimal("10.00"), INCOME, false, "Pay"),
+                everyWeeks(1));
+
+        assertThat(saved.repeatCount()).isNull();
+        BalanceAdjustment stored = adjustments.findById(copy.getId()).orElseThrow();
+        assertThat(stored.getType()).isEqualTo(EXPENSE);
+        assertThat(stored.isPlanned()).isTrue();
+        assertThat(stored.getSeries().getId()).isEqualTo(seriesId);
+        assertThat(adjustments.count()).isEqualTo(4);
+        assertThat(series.count()).isEqualTo(1);
+    }
+
+    @Test
+    void futureWithoutRepeatLeavesOneEntry() {
+        balanceService.addEntry(user, planned("2026-12-01", "10.00", EXPENSE), weeklyUntil("2027-01-26"));
+        Long seriesId = series.findAll().get(0).getId();
+
+        SavedEntry saved = edit(copyScheduled("2026-12-15").getId(), ChangeScope.FUTURE,
+                planned("2026-12-16", "15.00", EXPENSE), null);
+
+        assertThat(saved.repeatCount()).isNull();
+        assertThat(saved.first().getSeries()).isNull();
+        assertThat(saved.first().getAmount()).isEqualTo(new BigDecimal("15.00"));
+        assertThat(remainingDates()).containsExactly(LocalDate.parse("2026-12-01"), LocalDate.parse("2026-12-08"),
+                LocalDate.parse("2026-12-16"));
+        assertThat(series.findById(seriesId).orElseThrow().getEndDate()).isEqualTo(LocalDate.parse("2026-12-14"));
+    }
+
+    @Test
+    void futureInvalidBodyChangesNothing() {
+        balanceService.addEntry(user, planned("2026-12-01", "10.00", EXPENSE), weeklyUntil("2027-01-26"));
+        Long seriesId = series.findAll().get(0).getId();
+        long before = adjustments.count();
+        Long chosenId = copyScheduled("2026-12-15").getId();
+
+        assertThatThrownBy(() -> edit(chosenId, ChangeScope.FUTURE, planned("2026-12-16", "15.00", EXPENSE),
+                everyWeeks(53)))
+                .isInstanceOf(IllegalArgumentException.class).hasMessage("Repeat every 1 to 52 weeks");
+        assertThatThrownBy(() -> edit(chosenId, ChangeScope.FUTURE, planned("2026-12-08", "15.00", EXPENSE), null))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("Start after December 8, 2026, the last earlier entry of this repeat");
+
+        assertThat(adjustments.count()).isEqualTo(before);
+        assertThat(adjustments.findById(chosenId)).isPresent();
+        assertThat(series.findById(seriesId).orElseThrow().getEndDate()).isEqualTo(LocalDate.parse("2027-01-26"));
+    }
+
+    @Test
+    void editNeverTurnsWaitingOn() {
+        balanceService.addEntry(user, planned("2026-11-01", "10.00", INCOME), null);
+        balanceService.addEntry(user, planned("2026-12-01", "10.00", EXPENSE), weeklyUntil("2026-12-15"));
+
+        // balance today: 10 - 20 = -10; replacing the 12-08 and 12-15 copies with one entry on 12-09 leaves 0.00
+        edit(copyScheduled("2026-12-08").getId(), ChangeScope.FUTURE, planned("2026-12-09", "10.00", EXPENSE), null);
+
+        assertThat(balanceService.currentBalance(user.getId())).isEqualTo(new BigDecimal("0.00"));
+        assertThat(markerOn()).isFalse();
+    }
+
+    @Test
+    void awaitingUserFutureIncomeTakesFlag() {
+        balanceService.addEntry(user, planned("2026-12-01", "10.00", EXPENSE), weeklyUntil("2027-01-26"));
+        assertThat(markerOn()).isTrue();
+
+        SavedEntry saved = edit(copyScheduled("2026-12-15").getId(), ChangeScope.FUTURE,
+                planned("2026-12-16", "900.00", INCOME), weeklyUntil("2027-01-27"));
+
+        assertThat(saved.first().isStartingBalance()).isTrue();
+        assertThat(flaggedCount()).isEqualTo(1);
+        assertThat(markerOn()).isFalse();
+    }
+
+    @Test
+    void movedCopyFutureEditGoesBySchedule() {
+        balanceService.addEntry(user, planned("2026-12-01", "10.00", EXPENSE), weeklyUntil("2027-01-26"));
+        Long movedId = copyScheduled("2026-12-22").getId();
+        edit(movedId, ChangeScope.ONE, planned("2026-12-09", "10.00", EXPENSE), null);
+
+        edit(copyScheduled("2026-12-15").getId(), ChangeScope.FUTURE, planned("2026-12-15", "20.00", EXPENSE), null);
+
+        assertThat(adjustments.findById(movedId)).isEmpty();
+        assertThat(remainingDates()).containsExactly(LocalDate.parse("2026-12-01"), LocalDate.parse("2026-12-08"),
+                LocalDate.parse("2026-12-15"));
+    }
 }
