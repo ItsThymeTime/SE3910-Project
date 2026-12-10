@@ -8,11 +8,12 @@ import './EntryForm.css';
 /**
  * The "Check your entry" list of a valid form: Amount, Type, Timing, Date and Description, plus
  * Repeats and First dates for a repeat. amount is validateEntry's cleaned amount.
- * extraRows: optional [term, detail] pairs added at the end.
+ * extraRows: optional [term, detail] pairs added at the end. showRepeat={false} leaves out Repeats
+ * and First dates even for a repeat (the edit pop-up's "only this entry", which can't change them).
  */
-function EntryCheckSummary({ form, amount, extraRows = [] }) {
+function EntryCheckSummary({ form, amount, extraRows = [], showRepeat = true }) {
   const description = form.description.trim();
-  const rule = form.repeatKind === 'NONE' ? null : repeatRule(form);
+  const rule = showRepeat && form.repeatKind !== 'NONE' ? repeatRule(form) : null;
 
   return (
     <dl className="add-summary">

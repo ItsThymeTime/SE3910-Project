@@ -2,26 +2,28 @@ import { useEffect, useRef, useState } from 'react';
 import Modal from './Modal';
 import EntryForm, { useEntryFormRefs } from './EntryForm';
 import EntryCheckSummary from './EntryCheckSummary';
-import { formatMoney, formatShortDate } from '../utils/calendarDates';
-import { firstProblemField, NO_REPEAT, repeatRule, toRequestBody, validateEntry } from '../utils/entryForm';
-import { repeatDates, repeatPhrase } from '../utils/repeats';
+import { formatShortDate } from '../utils/calendarDates';
+import {
+  balanceChange,
+  firstProblemField,
+  NO_REPEAT,
+  repeatTiming,
+  toRequestBody,
+  validateEntry,
+} from '../utils/entryForm';
 import { addAdjustment } from '../services/adjustmentService';
 import { ApiError } from '../services/apiClient';
 import './AddAdjustmentDialog.css';
 
 /** "This will add $50.00 to your balance now." / "... every 2 weeks, starting December 4, 2026." */
 function effectSentence(form, amount, todayKey) {
-  const money = formatMoney(amount);
   let when;
   if (form.repeatKind !== 'NONE') {
-    const rule = repeatRule(form);
-    when = `${repeatPhrase(rule)}, starting ${formatShortDate(repeatDates(rule, 1)[0])}`;
+    when = repeatTiming(form);
   } else {
     when = form.date > todayKey ? `on ${formatShortDate(form.date)}` : 'now';
   }
-  return form.type === 'INCOME'
-    ? `This will add ${money} to your balance ${when}.`
-    : `This will subtract ${money} from your balance ${when}.`;
+  return `This will ${balanceChange(form, amount)} ${when}.`;
 }
 
 /**

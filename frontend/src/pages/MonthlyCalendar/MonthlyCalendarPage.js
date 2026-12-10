@@ -4,6 +4,7 @@ import CalendarGrid from '../../components/CalendarGrid';
 import CalendarTabs from '../../components/CalendarTabs';
 import DayDetailsDialog from '../../components/DayDetailsDialog';
 import DeleteAdjustmentDialog from '../../components/DeleteAdjustmentDialog';
+import EditAdjustmentDialog from '../../components/EditAdjustmentDialog';
 import RemoveGoalDialog from '../../components/RemoveGoalDialog';
 import SavingsGoalBox from '../../components/SavingsGoalBox';
 import SavingsGoalDialog from '../../components/SavingsGoalDialog';
@@ -22,7 +23,7 @@ export const SKIP_KEY = 'startingBalanceSkipped';
  * The main page after login: the month calendar on the left two-thirds, and a panel on the right
  * with the welcome message, the current balance, "Add income/expense", the savings goal box and Log out.
  * Only one pop-up shows at a time: the starting balance, a day's details, the add pop-up, the
- * delete pop-up (opened from a day with entries), the set/change savings goal pop-up, or the
+ * edit or delete pop-up (opened from a day with entries), the set/change savings goal pop-up, or the
  * remove savings goal pop-up.
  * me = { username, firstName, lastName, balance: "1663.60", hasAdjustments,
  *        savingsGoal: today's goal summary (see savingsGoalService) or null }
@@ -39,6 +40,7 @@ function MonthlyCalendarPage({ me, onLogout, onMeChanged, onSessionExpired }) {
   const [selectedDay, setSelectedDay] = useState(null);
   const [adding, setAdding] = useState(null); // null, or { date: 'YYYY-MM-DD', returnToDay: 'YYYY-MM-DD' | null }
   const [deletingDay, setDeletingDay] = useState(null); // null, or the 'YYYY-MM-DD' whose entry is being deleted
+  const [editingDay, setEditingDay] = useState(null); // null, or the 'YYYY-MM-DD' whose entry is being edited
   const [goalPopup, setGoalPopup] = useState(null); // null, 'set' (set or change) or 'remove'
   const [skipped, setSkipped] = useState(() => sessionStorage.getItem(SKIP_KEY) === 'true');
   const savingsGoal = me.savingsGoal ?? null; // older answers have no savingsGoal field
@@ -160,6 +162,28 @@ function MonthlyCalendarPage({ me, onLogout, onMeChanged, onSessionExpired }) {
     setReloadCount((count) => count + 1); // the server's list; the calendar stays on this month
   }
 
+  // The edit pop-up: opened from a day's pop-up, like the delete pop-up. Cancel on its first step goes
+  // back to that day; OK at the end goes back to the calendar.
+  function openEditFromDay() {
+    setEditingDay(selectedDay);
+    setSelectedDay(null); // one pop-up at a time
+  }
+
+  function backFromEdit() {
+    const day = editingDay;
+    setEditingDay(null);
+    setSelectedDay(day);
+  }
+
+  function finishEditing() {
+    setEditingDay(null);
+  }
+
+  function handleAdjustmentEdited() {
+    onMeChanged(); // new balance
+    setReloadCount((count) => count + 1); // the edit may move or replace entries: the server's list
+  }
+
   // The entry was already gone (e.g. deleted in another tab): refresh what the page shows.
   function handleEntryMissing() {
     skipStartingBalance();
@@ -184,7 +208,12 @@ function MonthlyCalendarPage({ me, onLogout, onMeChanged, onSessionExpired }) {
   // While any pop-up is open the page behind it is inert: it can't be clicked or reached with Tab,
   // so keyboard users can't open a second pop-up underneath the first.
   const popupOpen =
-    showStartingBalance || selectedDay !== null || adding !== null || deletingDay !== null || goalPopup !== null;
+    showStartingBalance ||
+    selectedDay !== null ||
+    adding !== null ||
+    deletingDay !== null ||
+    editingDay !== null ||
+    goalPopup !== null;
 
   return (
     <div className="calendar-layout">
@@ -254,6 +283,18 @@ function MonthlyCalendarPage({ me, onLogout, onMeChanged, onSessionExpired }) {
           onClose={() => setSelectedDay(null)}
           onAdd={openAddFromDay}
           onDelete={openDeleteFromDay}
+          onEdit={openEditFromDay}
+        />
+      )}
+      {editingDay && (
+        <EditAdjustmentDialog
+          dateKey={editingDay}
+          adjustments={adjustmentsByDate[editingDay] ?? []}
+          onEdited={handleAdjustmentEdited}
+          onEntryMissing={handleEntryMissing}
+          onBack={backFromEdit}
+          onDone={finishEditing}
+          onSessionExpired={onSessionExpired}
         />
       )}
       {deletingDay && (

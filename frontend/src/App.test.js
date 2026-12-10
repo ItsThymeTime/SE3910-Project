@@ -1,7 +1,7 @@
 import { render, screen, fireEvent, within, waitFor } from '@testing-library/react';
 import App from './App';
 import { getMe, login, logout } from './services/authService';
-import { addAdjustment, deleteAdjustment, getMonth, saveStartingBalance } from './services/adjustmentService';
+import { addAdjustment, deleteAdjustment, editAdjustment, getMonth, saveStartingBalance } from './services/adjustmentService';
 import { ApiError } from './services/apiClient';
 import { removeSavingsGoal, setSavingsGoal } from './services/savingsGoalService';
 import { estimateLoan } from './services/loanService';
@@ -434,6 +434,73 @@ test('while the delete pop-up is open, the page behind it is inert', async () =>
   const pick = screen.getByRole('dialog', { name: 'Delete an entry' });
   expect(screen.getByRole('button', { name: 'Add income/expense' }).closest('[inert]')).not.toBeNull();
   expect(within(pick).getByRole('button', { name: 'Cancel' }).closest('[inert]')).toBeNull();
+});
+
+// ----- Editing an entry from a day's pop-up -----
+
+test("Edit entry opens the edit pop-up, and Cancel on its first step returns to that day's pop-up", async () => {
+  getMe.mockResolvedValue(demoUser);
+  getMonth.mockResolvedValue(decemberAdjustments);
+  render(<App />);
+  const day = await openDecemberFirst('2 balance changes');
+
+  fireEvent.click(within(day).getByRole('button', { name: 'Edit entry' }));
+  const pick = screen.getByRole('dialog', { name: 'Edit an entry' });
+  expect(screen.getByRole('button', { name: 'Add income/expense' }).closest('[inert]')).not.toBeNull();
+  fireEvent.click(within(pick).getByRole('button', { name: 'Cancel' }));
+
+  expect(screen.getByRole('dialog', { name: 'Tuesday, December 1, 2026' })).toBeInTheDocument();
+  expect(screen.queryByRole('dialog', { name: 'Edit an entry' })).not.toBeInTheDocument();
+});
+
+test('editing from a day: OK returns to the calendar, with the month and the balance reloaded', async () => {
+  getMe.mockResolvedValueOnce(demoUser).mockResolvedValue({ ...demoUser, balance: '1613.60' });
+  getMonth
+    .mockResolvedValueOnce(decemberAdjustments)
+    .mockResolvedValue([decemberAdjustments[0], { ...decemberAdjustments[1], amount: '1000.00' }]);
+  editAdjustment.mockResolvedValue({ ...decemberAdjustments[1], amount: '1000.00', repeatCount: null });
+  render(<App />);
+  const day = await openDecemberFirst('2 balance changes');
+  const monthCalls = getMonth.mock.calls.length;
+
+  fireEvent.click(within(day).getByRole('button', { name: 'Edit entry' }));
+  const pick = screen.getByRole('dialog', { name: 'Edit an entry' });
+  fireEvent.change(within(pick).getByLabelText('Entry'), { target: { value: '2' } });
+  fireEvent.click(within(pick).getByRole('button', { name: 'Next' }));
+  fireEvent.change(screen.getByLabelText('Amount ($)'), { target: { value: '1000' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Submit' }));
+  fireEvent.click(within(screen.getByRole('dialog', { name: 'Check your changes' })).getByRole('button', { name: 'Confirm' }));
+
+  const done = await screen.findByRole('dialog', { name: 'Entry updated' });
+  expect(editAdjustment).toHaveBeenCalledWith(2, 'ONE', expect.objectContaining({ amount: '1000.00' }));
+  await waitFor(() => expect(getMonth).toHaveBeenCalledTimes(monthCalls + 1));
+  expect(await screen.findByText('$1,613.60')).toBeInTheDocument();
+  fireEvent.click(within(done).getByRole('button', { name: 'OK' }));
+
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  expect(screen.getByRole('heading', { name: 'December 2026' })).toBeInTheDocument();
+});
+
+test('a 404 while editing reloads the month and the balance', async () => {
+  getMe.mockResolvedValue(demoUser);
+  getMonth.mockResolvedValue(decemberAdjustments);
+  editAdjustment.mockRejectedValue(new ApiError(404, 'This entry no longer exists'));
+  render(<App />);
+  const day = await openDecemberFirst('2 balance changes');
+  const monthCalls = getMonth.mock.calls.length;
+  const meCalls = getMe.mock.calls.length;
+
+  fireEvent.click(within(day).getByRole('button', { name: 'Edit entry' }));
+  fireEvent.change(screen.getByLabelText('Entry'), { target: { value: '2' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Submit' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));
+
+  expect(await screen.findByRole('alert')).toHaveTextContent(
+    'This entry no longer exists. It may have been deleted already.'
+  );
+  await waitFor(() => expect(getMonth).toHaveBeenCalledTimes(monthCalls + 1));
+  expect(getMe).toHaveBeenCalledTimes(meCalls + 1);
 });
 
 // ----- Savings goal box in the panel -----

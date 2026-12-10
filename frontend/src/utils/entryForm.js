@@ -4,8 +4,8 @@
 // The repeat fields hold every kind's values at once, so switching kinds never loses what was typed;
 // only the chosen kind's are checked and sent.
 
-import { dateKeyError, parseAmountInput } from './calendarDates';
-import { parseIntervalWeeks, repeatDates } from './repeats';
+import { dateKeyError, formatMoney, formatShortDate, parseAmountInput } from './calendarDates';
+import { parseIntervalWeeks, repeatDates, repeatPhrase } from './repeats';
 
 /** The repeat fields of a form that does not repeat. ends is null | 'NEVER' | 'ON_DATE'. */
 export const NO_REPEAT = {
@@ -55,6 +55,18 @@ function toRepeat(form) {
  */
 export function repeatRule(form) {
   return { ...toRepeat(form), startDate: form.date };
+}
+
+/** For the pop-ups' effect sentences: "add $50.00 to your balance" / "subtract $50.00 from your balance". */
+export function balanceChange(form, amount) {
+  const money = formatMoney(amount);
+  return form.type === 'INCOME' ? `add ${money} to your balance` : `subtract ${money} from your balance`;
+}
+
+/** For the pop-ups' effect sentences: "every 2 weeks, starting December 4, 2026". Only for a valid repeat. */
+export function repeatTiming(form) {
+  const rule = repeatRule(form);
+  return `${repeatPhrase(rule)}, starting ${formatShortDate(repeatDates(rule, 1)[0])}`;
 }
 
 /** Checks the repeat fields (only called when a repeat is chosen), adding the server's messages to errors. */

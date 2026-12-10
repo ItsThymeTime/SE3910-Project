@@ -1,14 +1,13 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import Modal from './Modal';
-import EntrySummary, { entryName, entryType, signedAmount } from './EntrySummary';
+import EntrySummary, { entryName, signedAmount } from './EntrySummary';
+import { EntryPicker, EntryScopeChoices } from './EntryPicker';
 import { deleteAdjustment } from '../services/adjustmentService';
 import { ApiError } from '../services/apiClient';
 import { formatLongDate, formatShortDate } from '../utils/calendarDates';
-import './DayDetailsDialog.css';
 import './DeleteAdjustmentDialog.css';
 
 const CONFIRM_WORD = 'DELETE';
-const MISSING_MESSAGE = 'This entry no longer exists. It may have been deleted already.';
 
 /**
  * Deletes one of a day's entries, in one pop-up with up to four steps:
@@ -37,7 +36,6 @@ function DeleteAdjustmentDialog({ dateKey, adjustments, onDeleted, onEntryMissin
   const [showMissing, setShowMissing] = useState(false);
   const deletingRef = useRef(false); // blocks a second request before React re-renders the disabled button
 
-  const selectId = useId();
   const boxId = useId();
   const selectRef = useRef(null);
   const boxRef = useRef(null);
@@ -58,8 +56,8 @@ function DeleteAdjustmentDialog({ dateKey, adjustments, onDeleted, onEntryMissin
     target.current?.focus();
   }, [step]);
 
-  function choose(event) {
-    setChosenId(Number(event.target.value));
+  function choose(id) {
+    setChosenId(id);
     setShowMissing(false);
   }
 
@@ -159,15 +157,7 @@ function DeleteAdjustmentDialog({ dateKey, adjustments, onDeleted, onEntryMissin
   if (step === 'scope') {
     return (
       <Modal title="This entry repeats" onClose={backToPick}>
-        <EntrySummary adjustment={pending} />
-        <div className="delete-scope-choices">
-          <button type="button" className="modal-button" onClick={() => toConfirm('ONE')} ref={scopeRef}>
-            Delete only this entry
-          </button>
-          <button type="button" className="modal-button" onClick={() => toConfirm('FUTURE')}>
-            Delete this and all future entries
-          </button>
-        </div>
+        <EntryScopeChoices verb="Delete" entry={pending} onChoose={toConfirm} firstChoiceRef={scopeRef} />
         <div className="modal-actions">
           <button type="button" className="modal-link" onClick={backToPick}>
             Cancel
@@ -225,34 +215,14 @@ function DeleteAdjustmentDialog({ dateKey, adjustments, onDeleted, onEntryMissin
 
   return (
     <Modal title="Delete an entry" onClose={onBack}>
-      {showMissing && (
-        <p className="delete-error delete-missing" role="alert">
-          {MISSING_MESSAGE}
-        </p>
-      )}
-      {adjustments.length === 0 ? (
-        <p className="day-details-empty">There are no entries left on this day.</p>
-      ) : (
-        <div className="delete-form">
-          <p className="delete-intro">Entries on {formatLongDate(dateKey)}</p>
-          <label htmlFor={selectId}>Entry</label>
-          <select id={selectId} value={chosen ? String(chosen.id) : ''} onChange={choose} ref={selectRef} data-autofocus>
-            <option value="" disabled={chosen !== null}>
-              Choose an entry…
-            </option>
-            {adjustments.map((adjustment) => (
-              <option key={adjustment.id} value={String(adjustment.id)}>
-                {`${entryName(adjustment)} · ${entryType(adjustment)} · ${signedAmount(adjustment)}${adjustment.repeat ? ' · Repeats' : ''}`}
-              </option>
-            ))}
-          </select>
-          {chosen ? (
-            <EntrySummary adjustment={chosen} />
-          ) : (
-            <p className="delete-no-choice">Choose an entry to see its details.</p>
-          )}
-        </div>
-      )}
+      <EntryPicker
+        dateKey={dateKey}
+        adjustments={adjustments}
+        chosen={chosen}
+        onChoose={choose}
+        showMissing={showMissing}
+        selectRef={selectRef}
+      />
       <div className="modal-actions">
         <button type="button" className="modal-link" onClick={onBack}>
           Cancel
