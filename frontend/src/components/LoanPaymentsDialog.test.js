@@ -1,4 +1,4 @@
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
 import LoanPaymentsDialog from './LoanPaymentsDialog';
 import { addLoanPayments, checkLoanPayments } from '../services/loanService';
 import { ApiError } from '../services/apiClient';
@@ -156,26 +156,52 @@ test('Confirm adds with the same body and reports the plan', async () => {
   expect(onAdded).toHaveBeenCalledTimes(1);
 });
 
+// Both clicks land in one act(), so React has not re-rendered (and not disabled the button) in between:
+// only the ref guard can stop the second one.
+const clickTwice = (name) =>
+  act(() => {
+    const button = screen.getByRole('button', { name });
+    fireEvent.click(button);
+    fireEvent.click(button);
+  });
+
 test('a double click on Next sends one check', async () => {
+  let resolveCheck;
+  checkLoanPayments.mockReturnValue(new Promise((resolve) => (resolveCheck = resolve)));
   renderDialog();
   type('First payment', '2027-01-15');
 
-  fireEvent.click(screen.getByRole('button', { name: 'Next' }));
-  fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+  clickTwice('Next');
+  await act(async () => resolveCheck(PLAN));
 
   await screen.findByRole('dialog', { name: 'Check your loan payments' });
   expect(checkLoanPayments).toHaveBeenCalledTimes(1);
 });
 
 test('a double click on Confirm sends one add', async () => {
+  let resolveAdd;
+  addLoanPayments.mockReturnValue(new Promise((resolve) => (resolveAdd = resolve)));
   const { onAdded } = renderDialog();
   await toCheckStep();
 
-  fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));
-  fireEvent.click(screen.getByRole('button', { name: /Confirm|Saving/ }));
+  clickTwice('Confirm');
+  await act(async () => resolveAdd(PLAN));
 
-  await waitFor(() => expect(onAdded).toHaveBeenCalled());
   expect(addLoanPayments).toHaveBeenCalledTimes(1);
+  expect(onAdded).toHaveBeenCalledTimes(1);
+});
+
+test('Confirm after a successful save sends no second add', async () => {
+  const { onAdded } = renderDialog();
+  await toCheckStep();
+  click('Confirm');
+  await waitFor(() => expect(onAdded).toHaveBeenCalledTimes(1));
+
+  fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));
+
+  expect(screen.getByRole('button', { name: 'Confirm' })).toBeDisabled();
+  expect(addLoanPayments).toHaveBeenCalledTimes(1);
+  expect(onAdded).toHaveBeenCalledTimes(1);
 });
 
 test('a 401 on Next ends the session without an error', async () => {

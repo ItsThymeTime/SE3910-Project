@@ -42,6 +42,7 @@ function LoanPaymentsDialog({ loan, monthlyPayment, onAdded, onClose, onSessionE
   const [errors, setErrors] = useState({}); // { date, description, form }
   const [isBusy, setIsBusy] = useState(false);
   const [saveError, setSaveError] = useState('');
+  const [isAdded, setIsAdded] = useState(false);
   const busyRef = useRef(false); // blocks a second click before React re-renders the disabled button
 
   const ids = useId();
@@ -115,7 +116,10 @@ function LoanPaymentsDialog({ loan, monthlyPayment, onAdded, onClose, onSessionE
     setIsBusy(true);
     setSaveError('');
     try {
-      onAdded(await addLoanPayments(body));
+      const added = await addLoanPayments(body);
+      setIsAdded(true); // saved: the guard stays set, so a later Confirm click cannot add the payments again
+      onAdded(added);
+      return;
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) {
         onSessionExpired();
@@ -163,7 +167,7 @@ function LoanPaymentsDialog({ loan, monthlyPayment, onAdded, onClose, onSessionE
             Continue editing
           </button>
           <button type="button" className="modal-button" onClick={handleConfirm} disabled={isBusy} ref={confirmRef}>
-            {isBusy ? 'Saving…' : 'Confirm'}
+            {isBusy && !isAdded ? 'Saving…' : 'Confirm'}
           </button>
         </div>
       </Modal>
