@@ -17,10 +17,12 @@ public record AdjustmentResponse(
         @JsonFormat(shape = JsonFormat.Shape.STRING) BigDecimal amount,
         AdjustmentType type,
         boolean planned,
-        String description) {
+        String description,
+        boolean startingBalance,
+        RepeatResponse repeat) {
 
     public static AdjustmentResponse from(BalanceAdjustment a) {
         return new AdjustmentResponse(a.getId(), a.getAdjustmentDate(), a.getAmount(),
-                a.getType(), a.isPlanned(), a.getDescription());
+                a.getType(), a.isPlanned(), a.getDescription(), a.isStartingBalance(), RepeatResponse.from(a));
     }
 }

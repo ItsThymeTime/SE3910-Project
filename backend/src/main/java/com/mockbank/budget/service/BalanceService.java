@@ -73,7 +73,7 @@ public class BalanceService {
     }
 
     public List<BalanceAdjustment> adjustmentsForMonth(Long userId, YearMonth month) {
-        return adjustments.findByUserIdAndAdjustmentDateBetweenOrderByAdjustmentDateAscIdAsc(
+        return adjustments.findMonthWithSeries(
                 userId, month.atDay(1), month.atEndOfMonth());
     }
 

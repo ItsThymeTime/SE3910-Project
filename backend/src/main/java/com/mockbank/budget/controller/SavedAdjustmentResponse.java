@@ -3,7 +3,6 @@ package com.mockbank.budget.controller;
 import com.fasterxml.jackson.annotation.JsonFormat;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.mockbank.budget.domain.AdjustmentType;
-import com.mockbank.budget.domain.BalanceAdjustment;
 import com.mockbank.budget.service.SavedEntry;
 
 import java.math.BigDecimal;
@@ -20,11 +19,13 @@ public record SavedAdjustmentResponse(
         AdjustmentType type,
         boolean planned,
         String description,
+        boolean startingBalance,
+        RepeatResponse repeat,
         @JsonInclude(JsonInclude.Include.ALWAYS) Integer repeatCount) {
 
     public static SavedAdjustmentResponse from(SavedEntry saved) {
-        BalanceAdjustment a = saved.first();
-        return new SavedAdjustmentResponse(a.getId(), a.getAdjustmentDate(), a.getAmount(),
-                a.getType(), a.isPlanned(), a.getDescription(), saved.repeatCount());
+        AdjustmentResponse a = AdjustmentResponse.from(saved.first());
+        return new SavedAdjustmentResponse(a.id(), a.date(), a.amount(),
+                a.type(), a.planned(), a.description(), a.startingBalance(), a.repeat(), saved.repeatCount());
     }
 }

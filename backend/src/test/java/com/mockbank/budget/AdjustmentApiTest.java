@@ -70,7 +70,10 @@ class AdjustmentApiTest {
         users.deleteAll();
         users.save(new User("testuser", "{noop}password123", "Test", "User"));
         User demo = users.save(new User("demouser", "{noop}password123", "Demo", "User"));
-        add(demo, "2026-12-01", "1500.00", INCOME, false, "Starting balance");
+        BalanceAdjustment start = new BalanceAdjustment(demo, LocalDate.parse("2026-12-01"),
+                new BigDecimal("1500.00"), INCOME, false, "Starting balance");
+        start.markStartingBalance();
+        adjustments.save(start);
         add(demo, "2026-12-01", "950.00", EXPENSE, true, "Rent");
         add(demo, "2026-11-30", "5.00", INCOME, false, "Previous month");
         add(demo, "2027-01-01", "5.00", INCOME, false, "Next month");
@@ -100,6 +103,40 @@ class AdjustmentApiTest {
                 .andExpect(jsonPath("$[0].planned").value(false))
                 .andExpect(jsonPath("$[1].type").value("EXPENSE"))
                 .andExpect(jsonPath("$[1].planned").value(true));
+    }
+
+    @Test
+    void monthShowsRepeat() throws Exception {
+        mvc.perform(post("/api/adjustments").with(csrf()).session(testSession)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"date\":\"2026-12-10\",\"amount\":\"10\",\"type\":\"EXPENSE\",\"planned\":true,"
+                                + "\"repeat\":{\"kind\":\"MONTHLY_WEEKDAYS\",\"weekday\":\"FRIDAY\","
+                                + "\"weekOrdinals\":[\"1\"],\"ends\":\"NEVER\"}}"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.repeat.kind").value("MONTHLY_WEEKDAYS"));
+
+        mvc.perform(get("/api/adjustments").param("month", "2027-01").session(testSession))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].startingBalance").value(false))
+                .andExpect(jsonPath("$[0].repeat.kind").value("MONTHLY_WEEKDAYS"))
+                .andExpect(jsonPath("$[0].repeat.weekday").value("FRIDAY"))
+                .andExpect(jsonPath("$[0].repeat.weekOrdinals[0]").value("1"))
+                .andExpect(jsonPath("$[0].repeat.endDate").value(nullValue()))
+                .andExpect(jsonPath("$[0].repeat.scheduledDate").value("2027-01-01"));
+    }
+
+    @Test
+    void singleHasNullRepeatAndFlag() throws Exception {
+        mvc.perform(get("/api/adjustments").param("month", "2026-12").session(demoSession))
+                .andExpect(jsonPath("$[0].startingBalance").value(true))
+                .andExpect(jsonPath("$[0].repeat").value(nullValue()))
+                .andExpect(jsonPath("$[1].startingBalance").value(false));
+    }
+
+    @Test
+    void monthListHasNoRepeatCount() throws Exception {
+        mvc.perform(get("/api/adjustments").param("month", "2026-12").session(demoSession))
+                .andExpect(jsonPath("$[0].repeatCount").doesNotExist());
     }
 
     @Test
