@@ -34,10 +34,13 @@ The second stretch goal (adding a loan's monthly payment to the calendar) is not
 - **Every copy is a real entry.** It appears on the calendar and counts toward the balance, the savings goal and the estimator exactly like a single planned entry.
 - **Deleting a copy** asks "Delete only this entry" or "Delete this and all future entries".
 - **Copies are recognisable:** the day pop-up and the delete pop-up show how the entry repeats.
+- **Editing** any entry, single or a copy:
+  - It uses the add form, already filled in.
+  - For a copy, the iPhone-style choice is "Edit only this entry" or "Edit this and all future entries".
+  - A user who just wants to change a date doesn't have to delete and re-add (the user's addition after the first draft).
 
 ## Non-goals
 
-- Editing an entry or a repeat (the app has no edit today; to change a repeat, stop it and add a new one).
 - "Every N months", yearly repeats, a 5th weekday, or more than one weekday per weekly repeat.
 - Deleting earlier copies of a repeat. Past copies are part of the balance history.
 - Repeats in the starting-balance pop-up.
@@ -69,6 +72,13 @@ The second stretch goal (adding a loan's monthly payment to the calendar) is not
 
 **Planned or unplanned** (user picked A): repeats are always Planned.
 
+**How a repeat is edited:**
+- **Chosen:** the add form opens filled in, and the iPhone-style choice decides which copies change:
+  - "only this entry": its date, amount and description;
+  - "this and all future entries": the repeat stops before this copy and a new one starts from the edited values.
+- **Also chosen by the user:** single entries can be edited with the same form.
+- *Considered:* only allowing the pattern to change from a chosen copy onward. Moving one paycheck would then still mean delete and re-add.
+
 ## Design
 
 ### 1. Database
@@ -92,6 +102,9 @@ New table `recurring_series`, one row per repeat:
 New column on `balance_adjustments`:
 - `series_id BIGINT NULL`, with an FK to `recurring_series(id)` `ON DELETE CASCADE` and an index on `(series_id, adjustment_date)`. It is NULL for a single entry.
   - *(My call)* The cascade only matters when a user (and so their series) is deleted. The app itself deletes a series only once it has no entries left.
+- *(My call)* `scheduled_date DATE NULL`: the date the repeat's rule gave a copy. It is NULL for a single entry.
+  - It never changes, even when "Edit only this entry" moves the copy's `adjustment_date`.
+  - "This and all future" (delete and edit) works from it, so a copy that was moved keeps its place in the schedule (section 5).
 
 The migration only adds things, so it needs no `UPDATE` and no safe-update handling. As with 004, the user runs it on `budget_app` only after saying yes.
 
@@ -149,15 +162,19 @@ The body gains an optional `repeat`. When it is missing or `null`, everything wo
 
 ```json
 "repeat": {"seriesId": 7, "kind": "MONTHLY_WEEKDAYS", "intervalWeeks": null, "monthDays": null,
-           "weekday": "FRIDAY", "weekOrdinals": ["1"], "startDate": "2026-12-10", "endDate": null}
+           "weekday": "FRIDAY", "weekOrdinals": ["1"], "startDate": "2026-12-10", "endDate": null,
+           "scheduledDate": "2027-01-01"}
 ```
+
+*(My call)* `AdjustmentResponse` also gains `startingBalance` (true or false), so the edit pop-up can grey out Income/Expense for the starting-balance entry.
 
 The month's list loads all the rules it needs in one query, not one query per entry.
 
 ### 5. Deleting (backend, `DELETE /api/adjustments/{id}?scope=ONE|FUTURE`)
 
 - **`scope` missing or `ONE`:** exactly today's behaviour. One entry goes.
-- **`FUTURE`:** the chosen entry and every entry in its series dated on or after it are deleted. Earlier copies stay. The series' `end_date` becomes the day before the chosen entry's date, so earlier copies now read "until …". On a single entry, `FUTURE` behaves like `ONE`. Any other `scope` → 400 "Unknown delete choice".
+- **`FUTURE`:** the chosen entry and every entry in its series whose **`scheduled_date`** is on or after the chosen entry's `scheduled_date` are deleted. Earlier copies stay. The series' `end_date` becomes the day before the chosen entry's `scheduled_date`, so earlier copies now read "until …".
+  - *(My call)* Scheduled dates are used rather than current dates. If one paycheck was moved from Friday to Thursday, "this and all future" from that paycheck still covers exactly that paycheck and the later ones in the schedule. On a single entry, `FUTURE` behaves like `ONE`. Any other `scope` → 400 "Unknown delete choice".
 - **A series left with no entries** (its first copy deleted with `FUTURE`, or its only copy deleted) has its `recurring_series` row deleted too.
 - **Ownership and 404:** unchanged. Another user's id, or an id that no longer exists, deletes nothing and returns 404.
 - **Starting balance:** the existing "a delete that leaves the current balance at exactly $0 hands the flag out again" check runs once, after the whole delete.
@@ -205,6 +222,8 @@ One helper turns a `repeat` into words, used by the add, day and delete pop-ups:
 
 Under a repeating entry's "Income · Planned" line, a line reads "↻ Repeats every 2 weeks". It uses the helper's wording with a lower-case start, and leaves out the end part. Single entries don't change.
 
+A day with entries gets an **"Edit entry"** button next to "Delete entry" on the left of the button row. It opens the edit pop-up (section 11) for this day, the same way "Delete entry" opens the delete pop-up.
+
 ### 9. Delete pop-up (frontend, `DeleteAdjustmentDialog`)
 
 1. **"Delete an entry"** (pick): unchanged, except that a repeating entry's summary gains a line with the helper's full wording, e.g. "Repeats every 2 weeks, no end date", and its drop-down label ends with " · Repeats".
@@ -223,6 +242,69 @@ Under a repeating entry's "Income · Planned" line, a line reads "↻ Repeats ev
 4. **Done:** "Entry deleted" as today, or, for the future choice, the title "Repeat stopped" and "Paycheck (+$1,200.00) on December 18, 2026 and every later one were deleted."
 
 The existing 401, 404 ("This entry no longer exists…") and error handling apply to both choices. After a delete the calendar reloads the month, as today.
+
+### 10. Editing (backend, `PUT /api/adjustments/{id}?scope=ONE|FUTURE`)
+
+The body is the same as `POST /api/adjustments`, including the optional `repeat`. The response is 200 with the same shape as the save response (section 3): the first saved entry plus `repeatCount`. Ownership and 404 work as for delete. Everything happens in one transaction.
+
+**A single entry** (`scope` is ignored):
+- Every field can change, with the same checks as adding.
+- With no `repeat`, the row is updated in place and keeps its id.
+- *(My call)* With a `repeat`, the entry becomes a repeat. The single row is replaced by a new series built from the body, exactly as if it were added, with its first copy on or after the edited Date. `planned` must then be true.
+
+**A copy, `scope=ONE` (only this entry):**
+- Only `date`, `amount` and `description` are taken from the body, with today's checks. *(My call)* `type`, `planned` and `repeat` in the body are ignored: the copy stays a planned income or expense of its repeat.
+- The row is updated in place. It keeps its id, its `series_id` and its `scheduled_date`, so it still says "Repeats…". A later "this and all future" includes it by its scheduled place (section 5), not by where it was moved.
+- *(My call)* Its date may move anywhere from 2000 to 2100, even before an earlier copy or onto a day with another copy. It's the user's entry to place.
+
+**A copy, `scope=FUTURE` (this and all future entries):**
+1. Exactly a "this and all future" delete (section 5), by scheduled date. The old series ends the day before the chosen copy's `scheduled_date`, and a series left with no entries is deleted.
+2. The body is then saved as if it were added: a new series when it has a `repeat`, or one single entry when it has none, which turns the rest of the repeat into one entry.
+- *(My call)* **The new start can't overlap what stays.** The edited Date must be after the `scheduled_date` of the last copy that stays in the old series. Otherwise it's 400 "Start after [Month D, YYYY], the last earlier entry of this repeat". This stops a paycheck from being paid twice in the same fortnight.
+- Validation of the whole body happens before anything is deleted, so a rejected edit changes nothing.
+
+**Starting balance** *(my calls)*:
+- **An edit never turns the waiting on.** Only a delete that leaves the balance at $0 does, as today.
+- **In-place edits never change any flag,** even an expense edited into an income while the user is waiting.
+- **The starting-balance entry stays the starting balance when edited.** Its type can't change: 400 "The starting balance is always an income".
+- **If an edit replaces the flagged entry with new rows, the flag moves to the first of them.** That happens when a flagged single entry is turned into a repeat, or when a flagged copy is the chosen one in a `FUTURE` edit. It's the same money being edited, not deleted.
+  - The flagged copy of a repeat is always its first scheduled copy, so a `FUTURE` edit removes it only when it is the chosen copy itself. Its type is then locked as above.
+- **Other new rows follow the add rules:** while the user is waiting, the first new income row becomes the starting balance.
+
+### 11. Edit pop-up (frontend)
+
+Opened from the day pop-up's "Edit entry". One pop-up, in steps:
+
+1. **"Edit an entry"** (pick): the same drop-down and summary as the delete pop-up's first step, with a **Next** button. Cancel goes back to the day pop-up.
+2. **"This entry repeats"** (only for a copy):
+   ```
+   ┌ This entry repeats ───────────────────────────┐
+   │ Paycheck · $1,200.00 · Income · Fri Dec 18    │
+   │                                               │
+   │ [ Edit only this entry                      ] │
+   │ [ Edit this and all future entries          ] │
+   │                                Cancel         │
+   └───────────────────────────────────────────────┘
+   ```
+   *(My call)* This is asked **before** the form, not at Save as in the first sketch, because the answer changes which fields can be edited. Cancel goes back to step 1.
+3. **"Edit entry"** (the form): the add form, filled in with the entry's values.
+   - For **a single entry:** everything can be edited, including choosing a repeat.
+   - For **only this entry:** Income/Expense, Planned/Unplanned, Repeat and Ends are shown but greyed out. A note says "Changes only this entry. To change the repeat, choose 'Edit this and all future entries'."
+   - For **this and all future entries:** everything can be edited. The Date starts as this copy's **scheduled** date. Repeat, Ends and the pattern start as the series' values, so "Does not repeat" can be chosen to end the repeat with this entry.
+   - For **the starting-balance entry:** Income/Expense is greyed out.
+   - Cancel goes back one step.
+4. **"Check your changes"** *(wording my call)*:
+   - **Summary:** the add pop-up's summary of the **new** values, plus a **Before** row with the old ones, e.g. "Paycheck, +$1,150.00, December 18, 2026".
+   - **For "only this entry":** the summary leaves out the Repeats and First dates rows and shows "Part of: Repeats every 2 weeks" instead.
+   - **The effect sentence**, replacing the add pop-up's:
+     - *a single entry edited in place, or only this entry:* "Only this entry changes."
+     - *a single entry turned into a repeat:* "This entry becomes a repeat: it will add $X to your balance every 2 weeks, starting [first date]." It says "subtract … from" for an expense.
+     - *this and all future, still repeating:* "Entries of this repeat from [scheduled date] on are replaced. Earlier ones stay. From then on it will add $X to your balance every 2 weeks, starting [first date]."
+     - *this and all future, "Does not repeat":* "Entries of this repeat from [scheduled date] on are replaced by this one entry. Earlier ones stay."
+   - "Continue editing" goes back, and Confirm saves.
+5. **Done:** "Entry updated" or, for a future edit, "Repeat updated", with OK. OK returns to the calendar, which reloads the month and the balance.
+
+The add pop-up's validation, its error handling, 401 → login and the delete pop-up's 404 handling ("This entry no longer exists…", back to step 1) all apply.
 
 ## Constraints
 
