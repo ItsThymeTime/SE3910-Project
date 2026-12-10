@@ -31,6 +31,11 @@ public class User {
     @Column(name = "last_name", nullable = false, length = 50)
     private String lastName;
 
+    // True while the user's next income should become their starting balance (a new user, or after a
+    // delete left the balance at $0).
+    @Column(name = "awaiting_starting_balance", nullable = false)
+    private boolean awaitingStartingBalance = true;
+
     protected User() {
         // Required by JPA
     }
@@ -60,5 +65,13 @@ public class User {
 
     public String getLastName() {
         return lastName;
+    }
+
+    public boolean isAwaitingStartingBalance() {
+        return awaitingStartingBalance;
+    }
+
+    public void setAwaitingStartingBalance(boolean awaitingStartingBalance) {
+        this.awaitingStartingBalance = awaitingStartingBalance;
     }
 }

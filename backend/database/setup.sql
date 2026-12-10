@@ -17,7 +17,8 @@ CREATE TABLE IF NOT EXISTS users (
     username   VARCHAR(50)  NOT NULL UNIQUE,
     password   VARCHAR(100) NOT NULL,
     first_name VARCHAR(50)  NOT NULL,
-    last_name  VARCHAR(50)  NOT NULL
+    last_name  VARCHAR(50)  NOT NULL,
+    awaiting_starting_balance BOOLEAN NOT NULL DEFAULT TRUE   -- true until the user's starting balance is set; a delete that leaves $0 sets it again
 );
 
 -- Every income or expense. The balance is calculated from these rows; it is never stored.
@@ -29,6 +30,7 @@ CREATE TABLE IF NOT EXISTS balance_adjustments (
     type            VARCHAR(10)   NOT NULL,                      -- INCOME or EXPENSE
     planned         BOOLEAN       NOT NULL,                      -- true = planned, false = unplanned
     description     VARCHAR(100)  NULL,
+    starting_balance BOOLEAN      NOT NULL DEFAULT FALSE,        -- true for the user's one starting-balance entry
     CONSTRAINT fk_adjustments_user FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE,
     INDEX idx_adjustments_user_date (user_id, adjustment_date)
 );

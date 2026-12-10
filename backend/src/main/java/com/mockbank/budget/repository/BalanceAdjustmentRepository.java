@@ -2,6 +2,7 @@ package com.mockbank.budget.repository;
 
 import com.mockbank.budget.domain.BalanceAdjustment;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -31,4 +32,13 @@ public interface BalanceAdjustmentRepository extends JpaRepository<BalanceAdjust
             + " then a.amount else -a.amount end)"
             + " from BalanceAdjustment a where a.user.id = :userId and a.adjustmentDate <= :asOf")
     BigDecimal balanceAsOf(@Param("userId") Long userId, @Param("asOf") LocalDate asOf);
+
+    /**
+     * Un-flags every starting-balance entry of this user. Pending changes are flushed first and the
+     * persistence context is cleared afterwards, so no stale entity still shows the old flag.
+     */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("update BalanceAdjustment a set a.startingBalance = false"
+            + " where a.user.id = :userId and a.startingBalance = true")
+    int clearStartingBalance(@Param("userId") Long userId);
 }

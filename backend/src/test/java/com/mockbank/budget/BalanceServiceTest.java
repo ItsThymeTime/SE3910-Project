@@ -21,6 +21,7 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.YearMonth;
 
+import static com.mockbank.budget.domain.AdjustmentType.EXPENSE;
 import static com.mockbank.budget.domain.AdjustmentType.INCOME;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -111,5 +112,131 @@ class BalanceServiceTest {
         assertThat(balanceService.adjustmentsForMonth(user.getId(), YearMonth.of(2028, 2)))
                 .extracting(a -> a.getAdjustmentDate().toString())
                 .containsExactly("2028-02-29");
+    }
+
+    // ---- starting-balance flag ----
+
+    private BalanceAdjustment addVia(String date, String amount, AdjustmentType type) {
+        return balanceService.addAdjustment(user, LocalDate.parse(date), new BigDecimal(amount), type, true, "x");
+    }
+
+    private boolean markerOn() {
+        return users.findById(user.getId()).orElseThrow().isAwaitingStartingBalance();
+    }
+
+    private long flaggedCount() {
+        return adjustments.findAll().stream().filter(BalanceAdjustment::isStartingBalance).count();
+    }
+
+    @Test
+    void startingBalancePopupEntryIsFlagged() {
+        BalanceAdjustment created = balanceService.addStartingBalance(user, new BigDecimal("500.00"));
+
+        assertThat(created.isStartingBalance()).isTrue();
+        assertThat(markerOn()).isFalse();
+    }
+
+    @Test
+    void firstIncomeIsFlaggedWhateverItsDescription() {
+        BalanceAdjustment created = balanceService.addAdjustment(
+                user, LocalDate.parse("2026-12-20"), new BigDecimal("1200.00"), INCOME, true, "Paycheck");
+
+        assertThat(created.isStartingBalance()).isTrue();
+        assertThat(markerOn()).isFalse();
+    }
+
+    @Test
+    void expenseFirstThenIncome() {
+        BalanceAdjustment expense = addVia("2026-12-01", "50.00", EXPENSE);
+        BalanceAdjustment income = addVia("2026-12-02", "1200.00", INCOME);
+
+        assertThat(expense.isStartingBalance()).isFalse();
+        assertThat(income.isStartingBalance()).isTrue();
+    }
+
+    @Test
+    void secondIncomeIsNotFlagged() {
+        BalanceAdjustment first = addVia("2026-12-01", "500.00", INCOME);
+        BalanceAdjustment second = addVia("2026-12-02", "200.00", INCOME);
+
+        assertThat(first.isStartingBalance()).isTrue();
+        assertThat(second.isStartingBalance()).isFalse();
+    }
+
+    @Test
+    void deletingTheFlaggedEntryDoesNotMoveTheFlag() {
+        BalanceAdjustment first = addVia("2026-12-01", "500.00", INCOME);
+        addVia("2026-12-02", "200.00", INCOME);
+        addVia("2026-12-03", "100.00", EXPENSE);
+
+        balanceService.deleteAdjustment(user, first.getId());
+
+        assertThat(flaggedCount()).isZero();
+        assertThat(balanceService.currentBalance(user.getId())).isEqualByComparingTo("100.00");
+        assertThat(markerOn()).isFalse();
+        assertThat(addVia("2026-12-04", "50.00", INCOME).isStartingBalance()).isFalse();
+    }
+
+    @Test
+    void deleteThatLeavesTodaysBalanceAtZeroTurnsTheMarkerOn() {
+        BalanceAdjustment first = addVia("2026-12-01", "500.00", INCOME);
+        addVia("2026-12-02", "200.00", INCOME);
+        addVia("2026-12-03", "200.00", EXPENSE);
+
+        balanceService.deleteAdjustment(user, first.getId());
+
+        assertThat(balanceService.currentBalance(user.getId())).isEqualByComparingTo("0.00");
+        assertThat(markerOn()).isTrue();
+        BalanceAdjustment next = addVia("2026-12-05", "300.00", INCOME);
+        assertThat(next.isStartingBalance()).isTrue();
+        assertThat(flaggedCount()).isEqualTo(1);
+    }
+
+    @Test
+    void zeroTodayCountsEvenWithFutureEntries() {
+        BalanceAdjustment first = addVia("2026-12-08", "500.00", INCOME);
+        addVia("2026-12-20", "900.00", INCOME);
+
+        balanceService.deleteAdjustment(user, first.getId());
+
+        assertThat(balanceService.currentBalance(user.getId())).isEqualByComparingTo("0.00");
+        assertThat(markerOn()).isTrue();
+    }
+
+    @Test
+    void spendingDownToZeroDoesNotTurnTheMarkerOn() {
+        addVia("2026-12-01", "500.00", INCOME);
+        addVia("2026-12-02", "500.00", EXPENSE);
+
+        assertThat(markerOn()).isFalse();
+        assertThat(addVia("2026-12-03", "50.00", INCOME).isStartingBalance()).isFalse();
+    }
+
+    @Test
+    void newFlagClearsTheOldOne() {
+        BalanceAdjustment first = addVia("2026-12-01", "500.00", INCOME);
+        addVia("2026-12-02", "500.00", EXPENSE);
+        BalanceAdjustment hundred = addVia("2026-12-03", "100.00", INCOME);
+
+        balanceService.deleteAdjustment(user, hundred.getId());
+        assertThat(balanceService.currentBalance(user.getId())).isEqualByComparingTo("0.00");
+        assertThat(markerOn()).isTrue();
+
+        BalanceAdjustment next = addVia("2026-12-04", "50.00", INCOME);
+
+        assertThat(next.isStartingBalance()).isTrue();
+        assertThat(adjustments.findById(first.getId()).orElseThrow().isStartingBalance()).isFalse();
+        assertThat(flaggedCount()).isEqualTo(1);
+    }
+
+    @Test
+    void deleteThatLeavesANonZeroBalanceKeepsTheMarkerOff() {
+        addVia("2026-12-01", "500.00", INCOME);
+        BalanceAdjustment other = addVia("2026-12-02", "200.00", INCOME);
+
+        balanceService.deleteAdjustment(user, other.getId());
+
+        assertThat(balanceService.currentBalance(user.getId())).isEqualByComparingTo("500.00");
+        assertThat(markerOn()).isFalse();
     }
 }

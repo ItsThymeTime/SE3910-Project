@@ -4,6 +4,7 @@ import com.mockbank.budget.domain.AdjustmentType;
 import com.mockbank.budget.domain.BalanceAdjustment;
 import com.mockbank.budget.domain.User;
 import com.mockbank.budget.repository.BalanceAdjustmentRepository;
+import com.mockbank.budget.repository.UserRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -27,10 +28,12 @@ public class BalanceService {
     private static final int MAX_DESCRIPTION_LENGTH = 100; // the description column is VARCHAR(100)
 
     private final BalanceAdjustmentRepository adjustments;
+    private final UserRepository users;
     private final Clock clock;
 
-    public BalanceService(BalanceAdjustmentRepository adjustments, Clock clock) {
+    public BalanceService(BalanceAdjustmentRepository adjustments, UserRepository users, Clock clock) {
         this.adjustments = adjustments;
+        this.users = users;
         this.clock = clock;
     }
 
@@ -67,6 +70,10 @@ public class BalanceService {
         BalanceAdjustment found = adjustments.findByIdAndUserId(id, user.getId())
                 .orElseThrow(AdjustmentNotFoundException::new);
         adjustments.delete(found);
+        // The sum below flushes the delete first. A balance of exactly $0.00 today hands the flag out again.
+        if (currentBalance(user.getId()).signum() == 0) {
+            setAwaitingStartingBalance(user.getId(), true);
+        }
     }
 
     /**
@@ -79,7 +86,7 @@ public class BalanceService {
         if (hasAdjustments(user.getId())) {
             throw new StartingBalanceAlreadySetException("Starting balance has already been set");
         }
-        return adjustments.save(new BalanceAdjustment(
+        return saveAsStartingBalance(new BalanceAdjustment(
                 user, today(), amount.setScale(2, RoundingMode.UNNECESSARY),
                 AdjustmentType.INCOME, false, "Starting balance"));
     }
@@ -112,8 +119,27 @@ public class BalanceService {
         if (cleanDescription != null && cleanDescription.length() > MAX_DESCRIPTION_LENGTH) {
             throw new IllegalArgumentException("Description can be at most 100 characters");
         }
-        return adjustments.save(new BalanceAdjustment(
-                user, date, amount.setScale(2, RoundingMode.UNNECESSARY), type, planned, cleanDescription));
+        BalanceAdjustment adjustment = new BalanceAdjustment(
+                user, date, amount.setScale(2, RoundingMode.UNNECESSARY), type, planned, cleanDescription);
+        // Read the marker from the database, not from the passed-in User, which may be stale.
+        boolean awaiting = users.findById(user.getId()).orElseThrow().isAwaitingStartingBalance();
+        return type == AdjustmentType.INCOME && awaiting ? saveAsStartingBalance(adjustment) : adjustments.save(adjustment);
+    }
+
+    /** Makes this income the user's one starting balance: the old flag is cleared and the marker turned off. */
+    private BalanceAdjustment saveAsStartingBalance(BalanceAdjustment adjustment) {
+        Long userId = adjustment.getUser().getId();
+        adjustments.clearStartingBalance(userId);
+        adjustment.markStartingBalance();
+        BalanceAdjustment saved = adjustments.save(adjustment);
+        setAwaitingStartingBalance(userId, false);
+        return saved;
+    }
+
+    private void setAwaitingStartingBalance(Long userId, boolean awaiting) {
+        User managed = users.findById(userId).orElseThrow();
+        managed.setAwaitingStartingBalance(awaiting);
+        users.save(managed);
     }
 
     /** More than $0.00, at most 2 decimal places, and small enough for DECIMAL(12,2). */

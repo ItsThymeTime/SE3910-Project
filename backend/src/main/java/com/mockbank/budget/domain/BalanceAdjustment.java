@@ -51,6 +51,10 @@ public class BalanceAdjustment {
     @Column(length = 100)
     private String description;
 
+    // True for the one entry that is the user's starting balance (at most one per user).
+    @Column(name = "starting_balance", nullable = false)
+    private boolean startingBalance;
+
     protected BalanceAdjustment() {
         // Required by JPA
     }
@@ -91,5 +95,13 @@ public class BalanceAdjustment {
 
     public String getDescription() {
         return description;
+    }
+
+    public boolean isStartingBalance() {
+        return startingBalance;
+    }
+
+    public void markStartingBalance() {
+        this.startingBalance = true;
     }
 }
