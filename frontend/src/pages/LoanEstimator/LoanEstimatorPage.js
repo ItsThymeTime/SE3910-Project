@@ -10,7 +10,8 @@ const EMPTY_FORM = { amount: '', term: '', rate: '' };
 /**
  * The Personal Loan Estimator: three inputs, a Calculate button and the result. Nothing is saved.
  * The inputs and result live here, so they stay while the parent keeps this page mounted. When `me`
- * changes (an entry or goal changed) and a result is shown, it is calculated again with the same inputs.
+ * changes (an entry or goal changed), the result on screen is calculated again with the same inputs; if
+ * no result is shown yet but a Calculate is on its way, that request is sent again instead.
  */
 function LoanEstimatorPage({ me, onSessionExpired }) {
   const ids = useId();
