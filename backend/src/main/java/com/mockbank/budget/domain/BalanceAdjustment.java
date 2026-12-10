@@ -55,6 +55,15 @@ public class BalanceAdjustment {
     @Column(name = "starting_balance", nullable = false)
     private boolean startingBalance;
 
+    // The repeat this entry is a copy of; null for a single entry.
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "series_id")
+    private RecurringSeries series;
+
+    // The date the repeat's rule gave this copy. It stays put when the copy's own date is edited.
+    @Column(name = "scheduled_date")
+    private LocalDate scheduledDate;
+
     protected BalanceAdjustment() {
         // Required by JPA
     }
@@ -101,7 +110,25 @@ public class BalanceAdjustment {
         return startingBalance;
     }
 
+    public RecurringSeries getSeries() {
+        return series;
+    }
+
+    public LocalDate getScheduledDate() {
+        return scheduledDate;
+    }
+
     public void markStartingBalance() {
         this.startingBalance = true;
+    }
+
+    /** Edits this entry in place. The repeat it belongs to, if any, and its scheduled date stay as they are. */
+    public void update(LocalDate date, BigDecimal amount, AdjustmentType type, boolean planned,
+                       String description) {
+        this.adjustmentDate = date;
+        this.amount = amount;
+        this.type = type;
+        this.planned = planned;
+        this.description = description;
     }
 }

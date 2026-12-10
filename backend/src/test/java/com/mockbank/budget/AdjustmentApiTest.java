@@ -4,6 +4,7 @@ import com.mockbank.budget.domain.AdjustmentType;
 import com.mockbank.budget.domain.BalanceAdjustment;
 import com.mockbank.budget.domain.User;
 import com.mockbank.budget.repository.BalanceAdjustmentRepository;
+import com.mockbank.budget.repository.RecurringSeriesRepository;
 import com.mockbank.budget.repository.SavingsGoalRepository;
 import com.mockbank.budget.repository.UserRepository;
 import org.junit.jupiter.api.BeforeEach;
@@ -53,6 +54,9 @@ class AdjustmentApiTest {
     private BalanceAdjustmentRepository adjustments;
 
     @Autowired
+    private RecurringSeriesRepository series;
+
+    @Autowired
     private SavingsGoalRepository goals;
 
     private MockHttpSession testSession;
@@ -62,6 +66,7 @@ class AdjustmentApiTest {
     void setUp() throws Exception {
         goals.deleteAll(); // goals reference users
         adjustments.deleteAll();
+        series.deleteAll(); // series reference users
         users.deleteAll();
         users.save(new User("testuser", "{noop}password123", "Test", "User"));
         User demo = users.save(new User("demouser", "{noop}password123", "Demo", "User"));

@@ -3,6 +3,7 @@ package com.mockbank.budget;
 import com.mockbank.budget.domain.BalanceAdjustment;
 import com.mockbank.budget.domain.User;
 import com.mockbank.budget.repository.BalanceAdjustmentRepository;
+import com.mockbank.budget.repository.RecurringSeriesRepository;
 import com.mockbank.budget.repository.SavingsGoalRepository;
 import com.mockbank.budget.repository.UserRepository;
 import jakarta.servlet.http.Cookie;
@@ -50,12 +51,16 @@ class AuthApiTest {
     private BalanceAdjustmentRepository adjustments;
 
     @Autowired
+    private RecurringSeriesRepository series;
+
+    @Autowired
     private SavingsGoalRepository goals;
 
     @BeforeEach
     void setUp() {
         goals.deleteAll(); // goals reference users
         adjustments.deleteAll();
+        series.deleteAll(); // series reference users
         users.deleteAll();
         users.save(new User("testuser", "{noop}password123", "Test", "User"));
         User demo = users.save(new User("demouser", "{noop}password123", "Demo", "User"));

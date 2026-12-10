@@ -21,6 +21,20 @@ CREATE TABLE IF NOT EXISTS users (
     awaiting_starting_balance BOOLEAN NOT NULL DEFAULT TRUE   -- true until the user's starting balance is set; a delete that leaves $0 sets it again
 );
 
+-- One row per repeat. Its copies are rows of balance_adjustments that point back here with series_id.
+CREATE TABLE IF NOT EXISTS recurring_series (
+    id             BIGINT       NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    user_id        BIGINT       NOT NULL,
+    kind           VARCHAR(20)  NOT NULL,   -- EVERY_N_WEEKS, MONTHLY_DAYS or MONTHLY_WEEKDAYS
+    interval_weeks INT          NULL,       -- N, for EVERY_N_WEEKS only
+    month_days     VARCHAR(100) NULL,       -- e.g. 1,15,LAST, for MONTHLY_DAYS only
+    weekday        VARCHAR(9)   NULL,       -- MONDAY ... SUNDAY, for MONTHLY_WEEKDAYS only
+    week_ordinals  VARCHAR(20)  NULL,       -- e.g. 1,3,LAST, for MONTHLY_WEEKDAYS only
+    start_date     DATE         NOT NULL,
+    end_date       DATE         NULL,       -- NULL = no end date
+    CONSTRAINT fk_series_user FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE
+);
+
 -- Every income or expense. The balance is calculated from these rows; it is never stored.
 CREATE TABLE IF NOT EXISTS balance_adjustments (
     id              BIGINT        NOT NULL AUTO_INCREMENT PRIMARY KEY,
@@ -31,8 +45,12 @@ CREATE TABLE IF NOT EXISTS balance_adjustments (
     planned         BOOLEAN       NOT NULL,                      -- true = planned, false = unplanned
     description     VARCHAR(100)  NULL,
     starting_balance BOOLEAN      NOT NULL DEFAULT FALSE,        -- true for the user's one starting-balance entry
+    series_id       BIGINT        NULL,                          -- the repeat this entry is a copy of; NULL for a single entry
+    scheduled_date  DATE          NULL,                          -- the date the repeat's rule gave this copy; never changes
     CONSTRAINT fk_adjustments_user FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE,
-    INDEX idx_adjustments_user_date (user_id, adjustment_date)
+    CONSTRAINT fk_adjustments_series FOREIGN KEY (series_id) REFERENCES recurring_series (id) ON DELETE CASCADE,
+    INDEX idx_adjustments_user_date (user_id, adjustment_date),
+    INDEX idx_adjustments_series_scheduled (series_id, scheduled_date)
 );
 
 -- Monthly savings goals. Rows are never deleted: replacing or removing a goal sets stopped_on, so the

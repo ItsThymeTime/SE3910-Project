@@ -3,6 +3,7 @@ package com.mockbank.budget;
 import com.mockbank.budget.domain.AdjustmentType;
 import com.mockbank.budget.domain.User;
 import com.mockbank.budget.repository.BalanceAdjustmentRepository;
+import com.mockbank.budget.repository.RecurringSeriesRepository;
 import com.mockbank.budget.repository.SavingsGoalRepository;
 import com.mockbank.budget.repository.UserRepository;
 import com.mockbank.budget.service.BalanceService;
@@ -54,6 +55,9 @@ class LoanEstimateApiTest {
     private BalanceAdjustmentRepository adjustments;
 
     @Autowired
+    private RecurringSeriesRepository series;
+
+    @Autowired
     private SavingsGoalRepository goals;
 
     @Autowired
@@ -69,6 +73,7 @@ class LoanEstimateApiTest {
     void setUp() throws Exception {
         goals.deleteAll();
         adjustments.deleteAll();
+        series.deleteAll(); // series reference users
         users.deleteAll();
         demo = users.save(new User("demouser", "{noop}password123", "Demo", "User"));
         balanceService.addStartingBalance(demo, new BigDecimal("1500.00"));

@@ -4,6 +4,7 @@ import com.mockbank.budget.domain.AdjustmentType;
 import com.mockbank.budget.domain.BalanceAdjustment;
 import com.mockbank.budget.domain.User;
 import com.mockbank.budget.repository.BalanceAdjustmentRepository;
+import com.mockbank.budget.repository.RecurringSeriesRepository;
 import com.mockbank.budget.repository.SavingsGoalRepository;
 import com.mockbank.budget.repository.UserRepository;
 import com.mockbank.budget.service.BalanceService;
@@ -41,6 +42,9 @@ class BalanceServiceTest {
     private BalanceAdjustmentRepository adjustments;
 
     @Autowired
+    private RecurringSeriesRepository series;
+
+    @Autowired
     private SavingsGoalRepository goals;
 
     private User user;
@@ -49,6 +53,7 @@ class BalanceServiceTest {
     void setUp() {
         goals.deleteAll(); // goals reference users
         adjustments.deleteAll();
+        series.deleteAll(); // series reference users
         users.deleteAll();
         user = users.save(new User("alice", "{noop}pw", "Alice", "Smith"));
     }
