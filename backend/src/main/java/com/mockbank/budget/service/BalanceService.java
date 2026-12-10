@@ -2,8 +2,10 @@ package com.mockbank.budget.service;
 
 import com.mockbank.budget.domain.AdjustmentType;
 import com.mockbank.budget.domain.BalanceAdjustment;
+import com.mockbank.budget.domain.RecurringSeries;
 import com.mockbank.budget.domain.User;
 import com.mockbank.budget.repository.BalanceAdjustmentRepository;
+import com.mockbank.budget.repository.RecurringSeriesRepository;
 import com.mockbank.budget.repository.UserRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -28,11 +30,16 @@ public class BalanceService {
     private static final int MAX_DESCRIPTION_LENGTH = 100; // the description column is VARCHAR(100)
 
     private final BalanceAdjustmentRepository adjustments;
+    private final RecurringSeriesRepository recurringSeries;
+    private final RepeatCopyWriter copyWriter;
     private final UserRepository users;
     private final Clock clock;
 
-    public BalanceService(BalanceAdjustmentRepository adjustments, UserRepository users, Clock clock) {
+    public BalanceService(BalanceAdjustmentRepository adjustments, RecurringSeriesRepository recurringSeries,
+                          RepeatCopyWriter copyWriter, UserRepository users, Clock clock) {
         this.adjustments = adjustments;
+        this.recurringSeries = recurringSeries;
+        this.copyWriter = copyWriter;
         this.users = users;
         this.clock = clock;
     }
@@ -108,31 +115,72 @@ public class BalanceService {
     @Transactional
     public BalanceAdjustment addAdjustment(User user, LocalDate date, BigDecimal amount, AdjustmentType type,
                                            Boolean planned, String description) {
-        checkAmount(amount, "Amount must be more than $0.00");
-        if (date == null) {
+        return addEntry(user, new EntryValues(date, amount, type, planned, description), null).first();
+    }
+
+    /**
+     * Records a new entry. Without a repeat that is one adjustment, exactly as {@link #addAdjustment}.
+     * With a repeat it is one series and one planned copy per date, all or nothing; the returned entry is
+     * the first copy. When the user is awaiting a starting balance and the repeat is an income, only the
+     * first copy becomes the starting balance.
+     */
+    @Transactional
+    public SavedEntry addEntry(User user, EntryValues values, RepeatRequest repeat) {
+        EntryValues checked = checkEntry(values);
+        // Read the marker from the database, not from the passed-in User, which may be stale.
+        boolean awaiting = users.findById(user.getId()).orElseThrow().isAwaitingStartingBalance();
+        boolean takesStartingBalance = checked.type() == AdjustmentType.INCOME && awaiting;
+        if (repeat == null) {
+            BalanceAdjustment adjustment = new BalanceAdjustment(user, checked.date(), checked.amount(),
+                    checked.type(), checked.planned(), checked.description());
+            return new SavedEntry(takesStartingBalance ? saveAsStartingBalance(adjustment) : adjustments.save(adjustment),
+                    null);
+        }
+        if (!checked.planned()) {
+            throw new IllegalArgumentException("Repeats are always planned");
+        }
+        RepeatRule rule = repeat.toRule(checked.date());
+        List<LocalDate> dates = RepeatSchedule.dates(rule);
+        if (dates.isEmpty()) {
+            throw new IllegalArgumentException("This repeat has no dates before its end date");
+        }
+        RecurringSeries saved = recurringSeries.saveAndFlush(RecurringSeries.from(user, rule));
+        copyWriter.insertCopies(user.getId(), saved.getId(), dates, checked.amount(), checked.type(),
+                checked.description());
+        Long firstId = adjustments.findFirstBySeriesIdOrderByScheduledDateAscIdAsc(saved.getId()).orElseThrow().getId();
+        if (takesStartingBalance) {
+            adjustments.clearStartingBalance(user.getId());
+            adjustments.markStartingBalance(firstId);
+            setAwaitingStartingBalance(user.getId(), false);
+        }
+        return new SavedEntry(adjustments.findWithSeriesByIdAndUserId(firstId, user.getId()).orElseThrow(),
+                dates.size());
+    }
+
+    /** Checks every value of a new entry and returns them cleaned up: two-decimal amount, trimmed description. */
+    private EntryValues checkEntry(EntryValues values) {
+        checkAmount(values.amount(), "Amount must be more than $0.00");
+        if (values.date() == null) {
             throw new IllegalArgumentException("Enter a date");
         }
-        if (date.isBefore(MIN_DATE) || date.isAfter(MAX_DATE)) {
+        if (values.date().isBefore(MIN_DATE) || values.date().isAfter(MAX_DATE)) {
             throw new IllegalArgumentException("Enter a date between 2000 and 2100");
         }
-        if (type == null) {
+        if (values.type() == null) {
             throw new IllegalArgumentException("Choose Income or Expense");
         }
-        if (planned == null) {
+        if (values.planned() == null) {
             throw new IllegalArgumentException("Choose Planned or Unplanned");
         }
-        String cleanDescription = description == null ? null : description.strip();
+        String cleanDescription = values.description() == null ? null : values.description().strip();
         if (cleanDescription != null && cleanDescription.isEmpty()) {
             cleanDescription = null;
         }
         if (cleanDescription != null && cleanDescription.length() > MAX_DESCRIPTION_LENGTH) {
             throw new IllegalArgumentException("Description can be at most 100 characters");
         }
-        BalanceAdjustment adjustment = new BalanceAdjustment(
-                user, date, amount.setScale(2, RoundingMode.UNNECESSARY), type, planned, cleanDescription);
-        // Read the marker from the database, not from the passed-in User, which may be stale.
-        boolean awaiting = users.findById(user.getId()).orElseThrow().isAwaitingStartingBalance();
-        return type == AdjustmentType.INCOME && awaiting ? saveAsStartingBalance(adjustment) : adjustments.save(adjustment);
+        return new EntryValues(values.date(), values.amount().setScale(2, RoundingMode.UNNECESSARY), values.type(),
+                values.planned(), cleanDescription);
     }
 
     /** Makes this income the user's one starting balance: the old flag is cleared and the marker turned off. */

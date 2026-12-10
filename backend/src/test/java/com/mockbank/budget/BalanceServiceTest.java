@@ -8,6 +8,10 @@ import com.mockbank.budget.repository.RecurringSeriesRepository;
 import com.mockbank.budget.repository.SavingsGoalRepository;
 import com.mockbank.budget.repository.UserRepository;
 import com.mockbank.budget.service.BalanceService;
+import com.mockbank.budget.service.EntryValues;
+import com.mockbank.budget.service.RepeatRequest;
+import com.mockbank.budget.service.RepeatSchedule;
+import com.mockbank.budget.service.SavedEntry;
 import com.mockbank.budget.service.StartingBalanceAlreadySetException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -21,6 +25,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.YearMonth;
+import java.util.List;
 
 import static com.mockbank.budget.domain.AdjustmentType.EXPENSE;
 import static com.mockbank.budget.domain.AdjustmentType.INCOME;
@@ -267,5 +272,85 @@ class BalanceServiceTest {
         add("2026-12-03", "20.00", EXPENSE);
 
         assertThat(balanceService.savingsForMonth(user.getId(), YearMonth.of(2026, 12))).isEqualTo(new BigDecimal("-20.00"));
+    }
+
+    private RepeatRequest everyWeeks(int weeks) {
+        return new RepeatRequest("EVERY_N_WEEKS", weeks, null, null, null, "NEVER", null);
+    }
+
+    private EntryValues planned(String date, String amount, AdjustmentType type) {
+        return new EntryValues(LocalDate.parse(date), new BigDecimal(amount), type, true, "Pay");
+    }
+
+    @Test
+    void repeatSavesEveryCopy() {
+        RepeatRequest repeat = everyWeeks(2);
+
+        SavedEntry saved = balanceService.addEntry(user, planned("2026-12-04", "10.00", EXPENSE), repeat);
+
+        int expected = RepeatSchedule.dates(repeat.toRule(LocalDate.parse("2026-12-04"))).size();
+        assertThat(saved.repeatCount()).isEqualTo(expected);
+        assertThat(adjustments.count()).isEqualTo(expected);
+        assertThat(series.count()).isEqualTo(1);
+        assertThat(saved.first().getAdjustmentDate()).isEqualTo(LocalDate.parse("2026-12-04"));
+        assertThat(saved.first().getSeries()).isNotNull();
+        assertThat(saved.first().isPlanned()).isTrue();
+    }
+
+    @Test
+    void singleEntryHasNoRepeatCount() {
+        SavedEntry saved = balanceService.addEntry(user, planned("2026-12-04", "10.00", EXPENSE), null);
+
+        assertThat(saved.repeatCount()).isNull();
+        assertThat(saved.first().getSeries()).isNull();
+    }
+
+    @Test
+    void pastCopiesCountToday() {
+        balanceService.addEntry(user, planned("2026-11-10", "10.00", INCOME),
+                new RepeatRequest("EVERY_N_WEEKS", 1, null, null, null, "ON_DATE", LocalDate.parse("2027-01-31")));
+
+        // 11-10, 11-17, 11-24, 12-01 and 12-08 are on or before today (2026-12-08)
+        assertThat(balanceService.currentBalance(user.getId())).isEqualTo(new BigDecimal("50.00"));
+    }
+
+    @Test
+    void unplannedRepeatRejected() {
+        EntryValues unplanned = new EntryValues(LocalDate.parse("2026-12-04"), new BigDecimal("10"), EXPENSE, false, null);
+
+        assertThatThrownBy(() -> balanceService.addEntry(user, unplanned, everyWeeks(1)))
+                .isInstanceOf(IllegalArgumentException.class).hasMessage("Repeats are always planned");
+    }
+
+    @Test
+    void noDatesRejected() {
+        RepeatRequest repeat = new RepeatRequest("MONTHLY_DAYS", null, List.of("1"), null, null, "ON_DATE",
+                LocalDate.parse("2026-12-25"));
+        long adjustmentsBefore = adjustments.count();
+        long seriesBefore = series.count();
+
+        assertThatThrownBy(() -> balanceService.addEntry(user, planned("2026-12-10", "10", EXPENSE), repeat))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("This repeat has no dates before its end date");
+        assertThat(adjustments.count()).isEqualTo(adjustmentsBefore);
+        assertThat(series.count()).isEqualTo(seriesBefore);
+    }
+
+    @Test
+    void firstIncomeCopyIsStartingBalance() {
+        SavedEntry saved = balanceService.addEntry(user, planned("2026-12-04", "10.00", INCOME), everyWeeks(2));
+
+        assertThat(saved.first().isStartingBalance()).isTrue();
+        assertThat(adjustments.findAll().stream().filter(BalanceAdjustment::isStartingBalance)).hasSize(1);
+        assertThat(users.findById(user.getId()).orElseThrow().isAwaitingStartingBalance()).isFalse();
+    }
+
+    @Test
+    void expenseRepeatDoesNotTakeFlag() {
+        SavedEntry saved = balanceService.addEntry(user, planned("2026-12-04", "10.00", EXPENSE), everyWeeks(2));
+
+        assertThat(saved.first().isStartingBalance()).isFalse();
+        assertThat(adjustments.findAll().stream().filter(BalanceAdjustment::isStartingBalance)).isEmpty();
+        assertThat(users.findById(user.getId()).orElseThrow().isAwaitingStartingBalance()).isTrue();
     }
 }

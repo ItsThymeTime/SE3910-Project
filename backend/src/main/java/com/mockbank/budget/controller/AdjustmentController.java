@@ -3,6 +3,7 @@ package com.mockbank.budget.controller;
 import com.mockbank.budget.domain.User;
 import com.mockbank.budget.service.AccountService;
 import com.mockbank.budget.service.BalanceService;
+import com.mockbank.budget.service.EntryValues;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -23,7 +24,9 @@ import java.util.List;
  *
  * GET  /api/adjustments?month=2026-12        that month's adjustments, in date order
  * POST /api/adjustments                      {"date", "amount", "type", "planned", "description"}:
- *                                            adds one income or expense (201 + the saved adjustment)
+ *                                            adds one income or expense (201 + the saved adjustment);
+ *                                            an optional "repeat" saves a series of planned copies instead
+ *                                            (201 + the first copy and "repeatCount")
  * POST /api/adjustments/starting-balance     {"amount": "1500.00"}: unplanned income dated today;
  *                                            only allowed while the user has no adjustments (else 409)
  * DELETE /api/adjustments/{id}               deletes one of the user's own adjustments (204);
@@ -51,10 +54,11 @@ public class AdjustmentController {
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
-    public AdjustmentResponse add(@RequestBody NewAdjustmentRequest body, Principal principal) {
+    public SavedAdjustmentResponse add(@RequestBody NewAdjustmentRequest body, Principal principal) {
         User user = accountService.requireUser(principal.getName());
-        return AdjustmentResponse.from(balanceService.addAdjustment(
-                user, body.date(), body.amount(), body.type(), body.planned(), body.description()));
+        EntryValues values = new EntryValues(
+                body.date(), body.amount(), body.type(), body.planned(), body.description());
+        return SavedAdjustmentResponse.from(balanceService.addEntry(user, values, body.repeat()));
     }
 
     @DeleteMapping("/{id}")

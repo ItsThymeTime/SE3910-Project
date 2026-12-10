@@ -80,6 +80,8 @@ public class ApiExceptionHandler {
         }
         return new ErrorResponse(switch (field) {
             case "amount", "monthlyAmount" -> "Amount must be a number";
+            case "intervalWeeks" -> "Repeat every 1 to 52 weeks";
+            case "endDate" -> "Enter an end date";
             case "months" -> SavingsGoalService.MONTHS_MESSAGE;
             case "loanAmount" -> "Loan amount must be a number";
             case "termMonths" -> LoanEstimateService.TERM_MESSAGE;
