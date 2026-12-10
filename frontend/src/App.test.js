@@ -4,7 +4,7 @@ import { getMe, login, logout } from './services/authService';
 import { addAdjustment, deleteAdjustment, editAdjustment, getMonth, saveStartingBalance } from './services/adjustmentService';
 import { ApiError } from './services/apiClient';
 import { removeSavingsGoal, setSavingsGoal } from './services/savingsGoalService';
-import { estimateLoan } from './services/loanService';
+import { addLoanPayments, checkLoanPayments, estimateLoan } from './services/loanService';
 
 // Replace the real backend calls with fakes we control.
 jest.mock('./services/authService');
@@ -845,4 +845,39 @@ test('adding an entry while an estimate is shown requests it again', async () =>
 
   await waitFor(() => expect(estimateLoan).toHaveBeenCalledTimes(2));
   expect(await screen.findByText('$708.06')).toBeInTheDocument();
+});
+
+test('adding loan payments from the Estimator refreshes the balance and calendar and stays on the Estimator tab', async () => {
+  const plan = {
+    monthlyPayment: '155.54',
+    paymentCount: 36,
+    firstPaymentDate: '2027-01-15',
+    lastPaymentDate: '2029-12-15',
+    firstDates: ['2027-01-15', '2027-02-15', '2027-03-15'],
+    description: 'Loan payment',
+  };
+  getMe.mockResolvedValue(demoUser);
+  estimateLoan.mockResolvedValue(loanEstimate);
+  checkLoanPayments.mockResolvedValue(plan);
+  addLoanPayments.mockResolvedValue(plan);
+  render(<App />);
+  await screen.findByRole('heading', { name: 'December 2026' });
+  fireEvent.click(screen.getByRole('tab', { name: 'Estimator' }));
+  fillLoan();
+  fireEvent.click(screen.getByRole('button', { name: 'Calculate' }));
+  await screen.findByText(loanEstimate.message);
+  const meCalls = getMe.mock.calls.length;
+  const monthCalls = getMonth.mock.calls.length;
+
+  fireEvent.click(screen.getByRole('button', { name: 'Add payments to calendar' }));
+  fireEvent.change(screen.getByLabelText('First payment'), { target: { value: '2027-01-15' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+  await screen.findByRole('dialog', { name: 'Check your loan payments' });
+  fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));
+
+  expect(await screen.findByRole('status')).toHaveTextContent('Added to your calendar: 36 payments of $155.54 a month');
+  await waitFor(() => expect(getMe).toHaveBeenCalledTimes(meCalls + 1));
+  await waitFor(() => expect(getMonth).toHaveBeenCalledTimes(monthCalls + 1));
+  expect(estimateLoan).toHaveBeenCalledTimes(1);
+  expect(screen.getByRole('tab', { name: 'Estimator' })).toHaveAttribute('aria-selected', 'true');
 });

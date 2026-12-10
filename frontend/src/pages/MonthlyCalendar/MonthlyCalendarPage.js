@@ -136,6 +136,11 @@ function MonthlyCalendarPage({ me, onLogout, onMeChanged, onSessionExpired }) {
     finishAdding();
   }
 
+  function handleLoanPaymentsAdded() {
+    onMeChanged(); // new balance
+    setReloadCount((count) => count + 1); // the new payments' markers; the calendar stays on the month being viewed
+  }
+
   // The delete pop-up: opened from a day's pop-up. Cancel on its first step goes back to that day;
   // OK at the end goes back to the calendar.
   function openDeleteFromDay() {
@@ -247,7 +252,7 @@ function MonthlyCalendarPage({ me, onLogout, onMeChanged, onSessionExpired }) {
           aria-labelledby={`${tabIds}-tab-estimator`}
           hidden={tab !== 'estimator'}
         >
-          <LoanEstimatorPage me={me} onSessionExpired={onSessionExpired} />
+          <LoanEstimatorPage me={me} onSessionExpired={onSessionExpired} onPaymentsAdded={handleLoanPaymentsAdded} />
         </div>
       </main>
 

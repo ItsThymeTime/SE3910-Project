@@ -102,3 +102,24 @@
   color: #b3261e;
   background: #fbeceb;
 }
+
+.loan-add-payments {
+  margin-top: 16px;
+  font: inherit;
+  font-weight: 600;
+  padding: 8px 20px;
+  color: #006648;
+  background: #fff;
+  border: 1px solid #006648;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.loan-confirmation {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 4px;
+  line-height: 1.45;
+  color: #006648;
+  background: #e6f2ee;
+}

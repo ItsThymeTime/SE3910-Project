@@ -1,7 +1,7 @@
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import LoanEstimatorPage from './LoanEstimatorPage';
-import { estimateLoan } from '../../services/loanService';
+import { addLoanPayments, checkLoanPayments, estimateLoan } from '../../services/loanService';
 import { ApiError } from '../../services/apiClient';
 
 jest.mock('../../services/loanService');
@@ -15,6 +15,17 @@ const estimate = {
   adviceLevel: 'GOOD',
   message: "You'd still meet your savings goal. You'd save $688.06 this month, $388.06 more than your $300.00 goal.",
 };
+
+const plan = {
+  monthlyPayment: '155.54',
+  paymentCount: 36,
+  firstPaymentDate: '2027-01-15',
+  lastPaymentDate: '2029-12-15',
+  firstDates: ['2027-01-15', '2027-02-15', '2027-03-15'],
+  description: 'Loan payment',
+};
+const ADD = 'Add payments to calendar';
+const CONFIRMATION = 'Added to your calendar: 36 payments of $155.54 a month, starting January 15, 2027.';
 
 const me = { username: 'sam' };
 const AMOUNT = 'Loan amount ($)';
@@ -39,6 +50,10 @@ const figure = (label) => screen.getByText(label).nextElementSibling;
 beforeEach(() => {
   estimateLoan.mockReset();
   estimateLoan.mockResolvedValue(estimate);
+  checkLoanPayments.mockReset();
+  addLoanPayments.mockReset();
+  checkLoanPayments.mockResolvedValue(plan);
+  addLoanPayments.mockResolvedValue(plan);
 });
 
 test('shows the heading, the labelled inputs and the Calculate button', () => {
@@ -312,4 +327,128 @@ test('Calculate is ignored while a request is in flight', () => {
   calculate();
   calculate();
   expect(estimateLoan).toHaveBeenCalledTimes(1);
+});
+
+// ---- Add payments to calendar ----
+
+async function addPayments() {
+  fireEvent.click(screen.getByRole('button', { name: ADD }));
+  fireEvent.change(screen.getByLabelText('First payment'), { target: { value: '2027-01-15' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+  await screen.findByRole('dialog', { name: 'Check your loan payments' });
+  fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));
+  await screen.findByRole('status');
+}
+
+async function calculated(props) {
+  const utils = renderPage(props);
+  fillValid();
+  calculate();
+  await screen.findByText(estimate.message);
+  return utils;
+}
+
+test('the Add payments to calendar button appears only with a result', async () => {
+  renderPage();
+  expect(screen.queryByRole('button', { name: ADD })).not.toBeInTheDocument();
+  fillValid();
+  calculate();
+  await screen.findByText(estimate.message);
+  expect(screen.getByRole('button', { name: ADD })).toBeInTheDocument();
+  type(AMOUNT, '6000');
+  expect(screen.queryByRole('button', { name: ADD })).not.toBeInTheDocument();
+});
+
+test('the pop-up gets the cleaned inputs of the shown result, not what is typed', async () => {
+  renderPage();
+  type(AMOUNT, '5,000');
+  type(TERM, '36');
+  type(RATE, '7.5');
+  calculate();
+  await screen.findByText(estimate.message);
+  fireEvent.click(screen.getByRole('button', { name: ADD }));
+  expect(screen.getByRole('dialog', { name: 'Add loan payments to your calendar' })).toBeInTheDocument();
+  fireEvent.change(screen.getByLabelText('First payment'), { target: { value: '2027-01-15' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+  await screen.findByRole('dialog', { name: 'Check your loan payments' });
+  expect(checkLoanPayments).toHaveBeenCalledWith({
+    loanAmount: '5000.00',
+    termMonths: 36,
+    interestRate: '7.5',
+    firstPaymentDate: '2027-01-15',
+    description: 'Loan payment',
+  });
+});
+
+test('Cancel closes the pop-up and keeps the result', async () => {
+  await calculated();
+  fireEvent.click(screen.getByRole('button', { name: ADD }));
+  fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  expect(screen.getByText(estimate.message)).toBeInTheDocument();
+});
+
+test('after Confirm the result is replaced by the confirmation and onPaymentsAdded is called once', async () => {
+  const onPaymentsAdded = jest.fn();
+  await calculated({ onPaymentsAdded });
+  await addPayments();
+
+  expect(screen.getByRole('status')).toHaveTextContent(CONFIRMATION);
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  expect(screen.queryByText(estimate.message)).not.toBeInTheDocument();
+  expect(screen.queryByText('Monthly payment')).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: ADD })).not.toBeInTheDocument();
+  expect(onPaymentsAdded).toHaveBeenCalledTimes(1);
+});
+
+test('a single payment is worded in the singular', async () => {
+  const one = { ...plan, paymentCount: 1, lastPaymentDate: '2027-01-15' };
+  checkLoanPayments.mockResolvedValue(one);
+  addLoanPayments.mockResolvedValue(one);
+  await calculated();
+  await addPayments();
+  expect(screen.getByRole('status')).toHaveTextContent('Added to your calendar: 1 payment of $155.54 on January 15, 2027.');
+});
+
+test('works without onPaymentsAdded', async () => {
+  await calculated();
+  await addPayments();
+  expect(screen.getByRole('status')).toHaveTextContent(CONFIRMATION);
+});
+
+test('a new me after adding does not calculate again or show a result', async () => {
+  const { rerender, onSessionExpired } = await calculated();
+  await addPayments();
+  rerender(<LoanEstimatorPage me={{ username: 'sam', n: 2 }} onSessionExpired={onSessionExpired} />);
+  await new Promise((r) => setTimeout(r, 0));
+  expect(estimateLoan).toHaveBeenCalledTimes(1);
+  expect(screen.queryByText(estimate.message)).not.toBeInTheDocument();
+  expect(screen.getByRole('status')).toHaveTextContent(CONFIRMATION);
+});
+
+test('a recalculation on its way when payments are added shows nothing', async () => {
+  const { rerender, onSessionExpired } = await calculated();
+  let resolve;
+  estimateLoan.mockReturnValueOnce(new Promise((r) => (resolve = r)));
+  rerender(<LoanEstimatorPage me={{ username: 'sam', n: 2 }} onSessionExpired={onSessionExpired} />);
+  await addPayments();
+  resolve({ ...estimate, message: 'Late advice.' });
+  await new Promise((r) => setTimeout(r, 0));
+  expect(screen.queryByText('Late advice.')).not.toBeInTheDocument();
+  expect(screen.getByRole('status')).toHaveTextContent(CONFIRMATION);
+});
+
+test('typing in an input after adding removes the confirmation', async () => {
+  await calculated();
+  await addPayments();
+  type(AMOUNT, '6000');
+  expect(screen.queryByRole('status')).not.toBeInTheDocument();
+});
+
+test('Calculate after adding removes the confirmation', async () => {
+  await calculated();
+  await addPayments();
+  calculate();
+  expect(screen.queryByRole('status')).not.toBeInTheDocument();
+  expect(await screen.findByText(estimate.message)).toBeInTheDocument();
 });
