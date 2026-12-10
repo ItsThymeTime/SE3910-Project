@@ -77,18 +77,52 @@ public class BalanceService {
                 userId, month.atDay(1), month.atEndOfMonth());
     }
 
-    /**
-     * Permanently deletes one of the user's own adjustments. An id that doesn't exist and an id that
-     * belongs to another user both throw AdjustmentNotFoundException, and nothing is deleted.
-     */
+    /** Deletes one of the user's own adjustments (the same as {@link ChangeScope#ONE}). */
     @Transactional
     public void deleteAdjustment(User user, Long id) {
-        BalanceAdjustment found = adjustments.findByIdAndUserId(id, user.getId())
+        deleteAdjustment(user, id, ChangeScope.ONE);
+    }
+
+    /**
+     * Permanently deletes one of the user's own adjustments; with FUTURE, also every later copy of its repeat
+     * (by scheduled date) and the repeat itself when nothing is left of it. An id that doesn't exist and an id
+     * that belongs to another user both throw AdjustmentNotFoundException, and nothing is deleted.
+     */
+    @Transactional
+    public void deleteAdjustment(User user, Long id, ChangeScope scope) {
+        BalanceAdjustment found = adjustments.findWithSeriesByIdAndUserId(id, user.getId())
                 .orElseThrow(AdjustmentNotFoundException::new);
-        adjustments.delete(found);
+        if (scope == ChangeScope.FUTURE && found.getSeries() != null) {
+            stopSeriesFrom(found);
+        } else {
+            Long seriesId = found.getSeries() == null ? null : found.getSeries().getId();
+            adjustments.delete(found);
+            adjustments.flush();
+            deleteSeriesIfEmpty(seriesId);
+        }
         // The sum below flushes the delete first. A balance of exactly $0.00 today hands the flag out again.
         if (currentBalance(user.getId()).signum() == 0) {
             setAwaitingStartingBalance(user.getId(), true);
+        }
+    }
+
+    /**
+     * Deletes the chosen copy and every later copy of its repeat (by scheduled date), ends the repeat the day
+     * before the chosen copy's scheduled date, and removes the repeat when no copy is left.
+     */
+    private void stopSeriesFrom(BalanceAdjustment chosen) {
+        Long seriesId = chosen.getSeries().getId();
+        LocalDate from = chosen.getScheduledDate();
+        adjustments.deleteSeriesFrom(seriesId, from); // clears the persistence context: reload the series below
+        RecurringSeries series = recurringSeries.findById(seriesId).orElseThrow();
+        series.setEndDate(from.minusDays(1));
+        recurringSeries.save(series);
+        deleteSeriesIfEmpty(seriesId);
+    }
+
+    private void deleteSeriesIfEmpty(Long seriesId) {
+        if (seriesId != null && adjustments.countBySeriesId(seriesId) == 0) {
+            recurringSeries.deleteById(seriesId);
         }
     }
 

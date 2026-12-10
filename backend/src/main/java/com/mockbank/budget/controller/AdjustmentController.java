@@ -3,6 +3,7 @@ package com.mockbank.budget.controller;
 import com.mockbank.budget.domain.User;
 import com.mockbank.budget.service.AccountService;
 import com.mockbank.budget.service.BalanceService;
+import com.mockbank.budget.service.ChangeScope;
 import com.mockbank.budget.service.EntryValues;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -29,7 +30,9 @@ import java.util.List;
  *                                            (201 + the first copy and "repeatCount")
  * POST /api/adjustments/starting-balance     {"amount": "1500.00"}: unplanned income dated today;
  *                                            only allowed while the user has no adjustments (else 409)
- * DELETE /api/adjustments/{id}               deletes one of the user's own adjustments (204);
+ * DELETE /api/adjustments/{id}?scope=ONE|FUTURE
+ *                                            deletes one of the user's own adjustments (204); FUTURE also
+ *                                            deletes the later copies of its repeat; bad scope 400;
  *                                            404 if it doesn't exist or belongs to someone else
  */
 @RestController
@@ -63,9 +66,9 @@ public class AdjustmentController {
 
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void delete(@PathVariable Long id, Principal principal) {
+    public void delete(@PathVariable Long id, @RequestParam(required = false) String scope, Principal principal) {
         User user = accountService.requireUser(principal.getName());
-        balanceService.deleteAdjustment(user, id);
+        balanceService.deleteAdjustment(user, id, ChangeScope.parse(scope, "Unknown delete choice"));
     }
 
     @PostMapping("/starting-balance")

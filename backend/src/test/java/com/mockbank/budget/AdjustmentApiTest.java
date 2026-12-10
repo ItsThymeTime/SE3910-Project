@@ -399,4 +399,73 @@ class AdjustmentApiTest {
         mvc.perform(delete("/api/adjustments/" + rentId).session(demoSession)).andExpect(status().isForbidden());
         assertThat(adjustments.findById(Long.valueOf(rentId))).isPresent();
     }
+
+    // ----- DELETE with a scope -----
+
+    private void postWeekly(MockHttpSession session) throws Exception {
+        mvc.perform(post("/api/adjustments").with(csrf()).session(session).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"date\":\"2026-12-01\",\"amount\":\"10\",\"type\":\"EXPENSE\",\"description\":\"Weekly\","
+                        + "\"planned\":true,\"repeat\":{\"kind\":\"EVERY_N_WEEKS\",\"intervalWeeks\":1,"
+                        + "\"ends\":\"ON_DATE\",\"endDate\":\"2027-01-26\"}}"))
+                .andExpect(status().isCreated());
+    }
+
+    private String copyId(String date) {
+        return adjustments.findAll().stream()
+                .filter(a -> a.getSeries() != null && LocalDate.parse(date).equals(a.getScheduledDate()))
+                .findFirst().orElseThrow().getId().toString();
+    }
+
+    @Test
+    void deleteFutureKeepsEarlierCopiesAndEndsSeries() throws Exception {
+        postWeekly(testSession);
+        Long seriesId = series.findAll().get(0).getId();
+
+        mvc.perform(delete("/api/adjustments/" + copyId("2026-12-15") + "?scope=FUTURE")
+                        .with(csrf()).session(testSession))
+                .andExpect(status().isNoContent());
+
+        assertThat(adjustments.findAll().stream().filter(a -> a.getSeries() != null)).hasSize(2);
+        assertThat(series.findById(seriesId).orElseThrow().getEndDate()).isEqualTo(LocalDate.parse("2026-12-14"));
+    }
+
+    @Test
+    void deleteOneKeepsSeries() throws Exception {
+        postWeekly(testSession);
+        long before = adjustments.count();
+
+        mvc.perform(delete("/api/adjustments/" + copyId("2026-12-15") + "?scope=ONE")
+                        .with(csrf()).session(testSession))
+                .andExpect(status().isNoContent());
+
+        assertThat(adjustments.count()).isEqualTo(before - 1);
+        assertThat(series.count()).isEqualTo(1);
+    }
+
+    @Test
+    void unknownScope400() throws Exception {
+        postWeekly(testSession);
+        long before = adjustments.count();
+
+        mvc.perform(delete("/api/adjustments/" + copyId("2026-12-15") + "?scope=ALL")
+                        .with(csrf()).session(testSession))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("Unknown delete choice"));
+
+        assertThat(adjustments.count()).isEqualTo(before);
+    }
+
+    @Test
+    void otherUsersIdFuture404() throws Exception {
+        postWeekly(testSession);
+        long adjustmentsBefore = adjustments.count();
+        long seriesBefore = series.count();
+        String id = copyId("2026-12-15");
+
+        mvc.perform(delete("/api/adjustments/" + id + "?scope=FUTURE").with(csrf()).session(demoSession))
+                .andExpect(status().isNotFound());
+
+        assertThat(adjustments.count()).isEqualTo(adjustmentsBefore);
+        assertThat(series.count()).isEqualTo(seriesBefore);
+    }
 }

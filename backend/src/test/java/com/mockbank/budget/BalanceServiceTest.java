@@ -8,6 +8,7 @@ import com.mockbank.budget.repository.RecurringSeriesRepository;
 import com.mockbank.budget.repository.SavingsGoalRepository;
 import com.mockbank.budget.repository.UserRepository;
 import com.mockbank.budget.service.BalanceService;
+import com.mockbank.budget.service.ChangeScope;
 import com.mockbank.budget.service.EntryValues;
 import com.mockbank.budget.service.RepeatRequest;
 import com.mockbank.budget.service.RepeatSchedule;
@@ -351,6 +352,111 @@ class BalanceServiceTest {
 
         assertThat(saved.first().isStartingBalance()).isFalse();
         assertThat(adjustments.findAll().stream().filter(BalanceAdjustment::isStartingBalance)).isEmpty();
+        assertThat(users.findById(user.getId()).orElseThrow().isAwaitingStartingBalance()).isTrue();
+    }
+
+    // ----- deleting with a scope -----
+
+    private RepeatRequest weeklyUntil(String end) {
+        return new RepeatRequest("EVERY_N_WEEKS", 1, null, null, null, "ON_DATE", LocalDate.parse(end));
+    }
+
+    private BalanceAdjustment copyScheduled(String date) {
+        return adjustments.findAll().stream()
+                .filter(a -> a.getSeries() != null && LocalDate.parse(date).equals(a.getScheduledDate()))
+                .findFirst().orElseThrow();
+    }
+
+    private List<LocalDate> remainingDates() {
+        return adjustments.findAll().stream().map(BalanceAdjustment::getAdjustmentDate).sorted().toList();
+    }
+
+    @Test
+    void futureDeletesFromScheduledDate() {
+        balanceService.addEntry(user, planned("2026-12-01", "10.00", EXPENSE), weeklyUntil("2027-01-26"));
+        Long seriesId = series.findAll().get(0).getId();
+
+        balanceService.deleteAdjustment(user, copyScheduled("2026-12-15").getId(), ChangeScope.FUTURE);
+
+        assertThat(remainingDates()).containsExactly(LocalDate.parse("2026-12-01"), LocalDate.parse("2026-12-08"));
+        assertThat(series.findById(seriesId).orElseThrow().getEndDate()).isEqualTo(LocalDate.parse("2026-12-14"));
+    }
+
+    @Test
+    void movedCopyGoesBySchedule() {
+        balanceService.addEntry(user, planned("2026-12-01", "10.00", EXPENSE), weeklyUntil("2027-01-26"));
+        BalanceAdjustment moved = copyScheduled("2026-12-22");
+        moved.update(LocalDate.parse("2026-12-09"), new BigDecimal("10.00"), EXPENSE, true, "Pay");
+        adjustments.save(moved);
+
+        balanceService.deleteAdjustment(user, copyScheduled("2026-12-15").getId(), ChangeScope.FUTURE);
+
+        assertThat(remainingDates()).containsExactly(LocalDate.parse("2026-12-01"), LocalDate.parse("2026-12-08"));
+    }
+
+    @Test
+    void futureFromFirstCopyDeletesSeries() {
+        balanceService.addEntry(user, planned("2026-12-01", "10.00", EXPENSE), weeklyUntil("2027-01-26"));
+
+        balanceService.deleteAdjustment(user, copyScheduled("2026-12-01").getId(), ChangeScope.FUTURE);
+
+        assertThat(adjustments.count()).isZero();
+        assertThat(series.count()).isZero();
+    }
+
+    @Test
+    void oneDeletesOnlyThatCopy() {
+        balanceService.addEntry(user, planned("2026-12-01", "10.00", EXPENSE), weeklyUntil("2026-12-22"));
+
+        balanceService.deleteAdjustment(user, copyScheduled("2026-12-08").getId(), ChangeScope.ONE);
+
+        assertThat(remainingDates()).containsExactly(LocalDate.parse("2026-12-01"), LocalDate.parse("2026-12-15"),
+                LocalDate.parse("2026-12-22"));
+        assertThat(series.count()).isEqualTo(1);
+    }
+
+    @Test
+    void onlyCopyDeletedRemovesSeries() {
+        balanceService.addEntry(user, planned("2026-12-01", "10.00", EXPENSE), weeklyUntil("2026-12-02"));
+
+        balanceService.deleteAdjustment(user, copyScheduled("2026-12-01").getId(), ChangeScope.ONE);
+
+        assertThat(adjustments.count()).isZero();
+        assertThat(series.count()).isZero();
+    }
+
+    @Test
+    void futureOnSingleActsLikeOne() {
+        add("2026-12-01", "10.00", EXPENSE);
+        add("2026-12-15", "10.00", EXPENSE);
+        Long id = adjustments.findAll().stream()
+                .filter(a -> a.getAdjustmentDate().equals(LocalDate.parse("2026-12-01"))).findFirst().orElseThrow().getId();
+
+        balanceService.deleteAdjustment(user, id, ChangeScope.FUTURE);
+
+        assertThat(remainingDates()).containsExactly(LocalDate.parse("2026-12-15"));
+    }
+
+    @Test
+    void scopeParsing() {
+        assertThat(ChangeScope.parse(null, "bad")).isEqualTo(ChangeScope.ONE);
+        assertThat(ChangeScope.parse("ONE", "bad")).isEqualTo(ChangeScope.ONE);
+        assertThat(ChangeScope.parse("FUTURE", "bad")).isEqualTo(ChangeScope.FUTURE);
+        assertThatThrownBy(() -> ChangeScope.parse("ALL", "bad"))
+                .isInstanceOf(IllegalArgumentException.class).hasMessage("bad");
+        assertThatThrownBy(() -> ChangeScope.parse("future", "bad")).isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void zeroCheckRunsOnceAfterFuture() {
+        balanceService.addEntry(user, planned("2026-11-01", "10.00", INCOME), null);
+        balanceService.addEntry(user, planned("2026-12-01", "10.00", EXPENSE), weeklyUntil("2026-12-15"));
+        assertThat(users.findById(user.getId()).orElseThrow().isAwaitingStartingBalance()).isFalse();
+
+        // balance today: 10 - 20 = -10; dropping the 12-08 and 12-15 copies leaves 10 - 10 = 0.00
+        balanceService.deleteAdjustment(user, copyScheduled("2026-12-08").getId(), ChangeScope.FUTURE);
+
+        assertThat(balanceService.currentBalance(user.getId())).isEqualTo(new BigDecimal("0.00"));
         assertThat(users.findById(user.getId()).orElseThrow().isAwaitingStartingBalance()).isTrue();
     }
 }
