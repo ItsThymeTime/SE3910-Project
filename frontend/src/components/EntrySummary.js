@@ -10,6 +10,7 @@ export const entryName = (adjustment) => adjustment.description || 'Balance chan
 export const entryType = (adjustment) => (adjustment.type === 'INCOME' ? 'Income' : 'Expense');
 export const signedAmount = (adjustment) =>
   `${adjustment.type === 'INCOME' ? '+' : MINUS}${formatMoney(adjustment.amount)}`;
+const lowerFirst = (text) => text.charAt(0).toLowerCase() + text.slice(1);
 const entryKind = (adjustment) => `${entryType(adjustment)} · ${adjustment.planned ? 'Planned' : 'Unplanned'}`;
 
 /** One entry as the day pop-up shows it: marker, name, "Expense · Unplanned", the long date, a repeat line if any, signed amount. */
@@ -22,7 +23,7 @@ function EntrySummary({ adjustment }) {
         <span className="day-details-description">{entryName(adjustment)}</span>
         <span className="day-details-kind">{entryKind(adjustment)}</span>
         <span className="day-details-kind">{formatLongDate(adjustment.date)}</span>
-        {adjustment.repeat && <span className="day-details-kind">{`Repeats ${describeRepeat(adjustment.repeat)}`}</span>}
+        {adjustment.repeat && <span className="day-details-kind">{`Repeats ${lowerFirst(describeRepeat(adjustment.repeat))}`}</span>}
       </div>
       <span className={`day-details-amount ${isIncome ? 'is-income' : 'is-expense'}`}>{signedAmount(adjustment)}</span>
     </div>

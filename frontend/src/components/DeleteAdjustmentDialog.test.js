@@ -323,7 +323,7 @@ test('a copy shows the scope step, with the repeat line and focus on Delete only
   toScope();
 
   expect(screen.getByRole('dialog', { name: 'This entry repeats' })).toBeInTheDocument();
-  expect(screen.getByText('Repeats Every 2 weeks, no end date')).toBeInTheDocument();
+  expect(screen.getByText('Repeats every 2 weeks, no end date')).toBeInTheDocument();
   expect(button('Delete only this entry')).toHaveFocus();
   expect(button('Delete this and all future entries')).toBeInTheDocument();
 });
