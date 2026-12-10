@@ -18,6 +18,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockHttpSession;
+import org.springframework.test.json.JsonCompareMode;
 import org.springframework.test.web.servlet.MockMvc;
 
 import java.util.stream.Stream;
@@ -90,7 +91,7 @@ class LoanPaymentsApiTest {
         mvc.perform(post("/api/loan-payments/check").with(csrf()).session(demoSession)
                         .contentType(MediaType.APPLICATION_JSON).content(GOOD_BODY))
                 .andExpect(status().isOk())
-                .andExpect(content().json(PLAN, true));
+                .andExpect(content().json(PLAN, JsonCompareMode.STRICT));
 
         assertThat(adjustments.count()).isZero();
         assertThat(series.count()).isZero();
@@ -101,7 +102,7 @@ class LoanPaymentsApiTest {
         mvc.perform(post("/api/loan-payments").with(csrf()).session(demoSession)
                         .contentType(MediaType.APPLICATION_JSON).content(GOOD_BODY))
                 .andExpect(status().isCreated())
-                .andExpect(content().json(PLAN, true));
+                .andExpect(content().json(PLAN, JsonCompareMode.STRICT));
 
         assertThat(demoRows()).isEqualTo(36);
         assertThat(adjustments.count()).isEqualTo(36);
