@@ -125,8 +125,9 @@ function MonthlyCalendarPage({ me, onLogout, onMeChanged, onSessionExpired }) {
     onMeChanged(); // new balance
     // Show the new entry straight away if it's in the month on screen (so the day pop-up never
     // briefly says the day is empty); the reload below then replaces the list with the server's.
+    // A saved repeat (repeatCount is set) is only its first copy, so it waits for the reload instead.
     const shownPrefix = `${shown.year}-${String(shown.month).padStart(2, '0')}-`;
-    if (saved?.date?.startsWith(shownPrefix)) {
+    if (saved?.repeatCount == null && saved?.date?.startsWith(shownPrefix)) {
       setAdjustments((list) => [...list, saved]);
     }
     setReloadCount((count) => count + 1); // new markers; the calendar stays on the month being viewed

@@ -1,41 +1,31 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Modal from './Modal';
-import Marker from './Marker';
-import {
-  dateKeyError,
-  formatLongDate,
-  formatShortDate,
-  formatMoney,
-  markerKind,
-  parseAmountInput,
-  parseDateKey,
-} from '../utils/calendarDates';
+import EntryForm, { useEntryFormRefs } from './EntryForm';
+import EntryCheckSummary from './EntryCheckSummary';
+import { formatMoney, formatShortDate } from '../utils/calendarDates';
+import { firstProblemField, NO_REPEAT, repeatRule, toRequestBody, validateEntry } from '../utils/entryForm';
+import { repeatDates, repeatPhrase } from '../utils/repeats';
 import { addAdjustment } from '../services/adjustmentService';
 import { ApiError } from '../services/apiClient';
 import './AddAdjustmentDialog.css';
 
-/** Checks every field at once. Returns { errors, amount } where amount is the cleaned value when valid. */
-function validate(form) {
-  const errors = {};
-  const parsedAmount = parseAmountInput(form.amount);
-  if (parsedAmount.error) {
-    errors.amount = parsedAmount.error;
+/** "This will add $50.00 to your balance now." / "... every 2 weeks, starting December 4, 2026." */
+function effectSentence(form, amount, todayKey) {
+  const money = formatMoney(amount);
+  let when;
+  if (form.repeatKind !== 'NONE') {
+    const rule = repeatRule(form);
+    when = `${repeatPhrase(rule)}, starting ${formatShortDate(repeatDates(rule, 1)[0])}`;
+  } else {
+    when = form.date > todayKey ? `on ${formatShortDate(form.date)}` : 'now';
   }
-  const dateError = dateKeyError(form.date);
-  if (dateError) {
-    errors.date = dateError;
-  }
-  if (form.type === null) {
-    errors.type = 'Choose Income or Expense';
-  }
-  if (form.planned === null) {
-    errors.planned = 'Choose Planned or Unplanned';
-  }
-  return { errors, amount: parsedAmount.value };
+  return form.type === 'INCOME'
+    ? `This will add ${money} to your balance ${when}.`
+    : `This will subtract ${money} from your balance ${when}.`;
 }
 
 /**
- * Adds one income or expense in two steps inside one pop-up:
+ * Adds one income or expense, or a repeat of them, in two steps inside one pop-up:
  *   1. "Add income or expense": the form (nothing pre-chosen except the date).
  *   2. "Check your entry": a summary with Confirm and Continue editing.
  * The typed values live here for the pop-up's whole life, so going back never loses them.
@@ -43,8 +33,14 @@ function validate(form) {
  * and while a save is running they do nothing.
  */
 function AddAdjustmentDialog({ initialDate, todayKey, onSaved, onClose, onSessionExpired }) {
-  const ids = useId();
-  const [form, setForm] = useState({ amount: '', description: '', date: initialDate, type: null, planned: null });
+  const [form, setForm] = useState({
+    amount: '',
+    description: '',
+    date: initialDate,
+    type: null,
+    planned: null,
+    ...NO_REPEAT,
+  });
   const [step, setStep] = useState('edit');
   const [errors, setErrors] = useState({});
   const [cleanAmount, setCleanAmount] = useState(null);
@@ -52,10 +48,7 @@ function AddAdjustmentDialog({ initialDate, todayKey, onSaved, onClose, onSessio
   const [saveError, setSaveError] = useState('');
   const savingRef = useRef(false); // blocks a second Confirm before React re-renders the disabled button
 
-  const amountRef = useRef(null);
-  const dateRef = useRef(null);
-  const incomeRef = useRef(null);
-  const plannedRef = useRef(null);
+  const refs = useEntryFormRefs();
   const confirmRef = useRef(null);
   const firstRender = useRef(true);
 
@@ -66,8 +59,8 @@ function AddAdjustmentDialog({ initialDate, todayKey, onSaved, onClose, onSessio
       firstRender.current = false;
       return;
     }
-    (step === 'confirm' ? confirmRef : amountRef).current?.focus();
-  }, [step]);
+    (step === 'confirm' ? confirmRef : refs.amount).current?.focus();
+  }, [step, refs]);
 
   function update(fieldName, value) {
     setForm((current) => ({ ...current, [fieldName]: value }));
@@ -75,16 +68,11 @@ function AddAdjustmentDialog({ initialDate, todayKey, onSaved, onClose, onSessio
 
   function handleSubmit(event) {
     event.preventDefault();
-    const result = validate(form);
+    const result = validateEntry(form);
     setErrors(result.errors);
-    const firstProblem = [
-      ['amount', amountRef],
-      ['date', dateRef],
-      ['type', incomeRef],
-      ['planned', plannedRef],
-    ].find(([fieldName]) => result.errors[fieldName]);
+    const firstProblem = firstProblemField(result.errors);
     if (firstProblem) {
-      firstProblem[1].current?.focus();
+      refs[firstProblem].current?.focus();
       return;
     }
     setCleanAmount(result.amount);
@@ -107,13 +95,7 @@ function AddAdjustmentDialog({ initialDate, todayKey, onSaved, onClose, onSessio
     setIsSaving(true);
     setSaveError('');
     try {
-      const saved = await addAdjustment({
-        date: form.date,
-        amount: cleanAmount,
-        type: form.type,
-        planned: form.planned,
-        description: form.description.trim() || null,
-      });
+      const saved = await addAdjustment(toRequestBody(form, cleanAmount));
       onSaved(saved);
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) {
@@ -127,32 +109,10 @@ function AddAdjustmentDialog({ initialDate, todayKey, onSaved, onClose, onSessio
   }
 
   if (step === 'confirm') {
-    const isIncome = form.type === 'INCOME';
-    const money = formatMoney(cleanAmount);
-    const when = form.date > todayKey ? `on ${formatShortDate(form.date)}` : 'now';
-    const sentence = isIncome
-      ? `This will add ${money} to your balance ${when}.`
-      : `This will subtract ${money} from your balance ${when}.`;
-    const description = form.description.trim();
-
     return (
       <Modal title="Check your entry" onClose={backToForm}>
-        <dl className="add-summary">
-          <dt>Amount</dt>
-          <dd>{money}</dd>
-          <dt>Type</dt>
-          <dd className="add-summary-type">
-            <Marker kind={markerKind({ type: form.type, planned: form.planned })} />
-            {isIncome ? 'Income' : 'Expense'}
-          </dd>
-          <dt>Timing</dt>
-          <dd>{form.planned ? 'Planned' : 'Unplanned'}</dd>
-          <dt>Date</dt>
-          <dd>{formatLongDate(form.date)}</dd>
-          <dt>Description</dt>
-          <dd>{description || 'None'}</dd>
-        </dl>
-        <p className="add-summary-effect">{sentence}</p>
+        <EntryCheckSummary form={form} amount={cleanAmount} />
+        <p className="add-summary-effect">{effectSentence(form, cleanAmount, todayKey)}</p>
 
         {saveError && (
           <p className="add-save-error" role="alert">
@@ -172,104 +132,10 @@ function AddAdjustmentDialog({ initialDate, todayKey, onSaved, onClose, onSessio
     );
   }
 
-  const errorId = (fieldName) => (errors[fieldName] ? `${ids}-${fieldName}-error` : undefined);
-  const fieldError = (fieldName) =>
-    errors[fieldName] && (
-      <p className="field-error" id={errorId(fieldName)}>
-        {errors[fieldName]}
-      </p>
-    );
-
   return (
     <Modal title="Add income or expense" onClose={onClose}>
       <form className="add-form" onSubmit={handleSubmit} noValidate>
-        <label htmlFor={`${ids}-amount`}>Amount ($)</label>
-        <input
-          id={`${ids}-amount`}
-          ref={amountRef}
-          type="text"
-          inputMode="decimal"
-          autoComplete="off"
-          placeholder="0.00"
-          value={form.amount}
-          onChange={(e) => update('amount', e.target.value)}
-          aria-invalid={Boolean(errors.amount)}
-          aria-describedby={errorId('amount')}
-          data-autofocus
-        />
-        {fieldError('amount')}
-
-        <label htmlFor={`${ids}-description`}>Description (optional)</label>
-        <input
-          id={`${ids}-description`}
-          type="text"
-          autoComplete="off"
-          maxLength={100}
-          value={form.description}
-          onChange={(e) => update('description', e.target.value)}
-        />
-
-        <label htmlFor={`${ids}-date`}>Date</label>
-        <input
-          id={`${ids}-date`}
-          ref={dateRef}
-          type="date"
-          min="2000-01-01"
-          max="2100-12-31"
-          value={form.date}
-          onChange={(e) => update('date', e.target.value)}
-          aria-invalid={Boolean(errors.date)}
-          aria-describedby={errorId('date')}
-        />
-        {fieldError('date')}
-
-        <fieldset aria-describedby={errorId('type')}>
-          <legend>Type</legend>
-          <label className="add-choice">
-            <input
-              type="radio"
-              name={`${ids}-type`}
-              ref={incomeRef}
-              checked={form.type === 'INCOME'}
-              onChange={() => update('type', 'INCOME')}
-            />
-            Income
-          </label>
-          <label className="add-choice">
-            <input
-              type="radio"
-              name={`${ids}-type`}
-              checked={form.type === 'EXPENSE'}
-              onChange={() => update('type', 'EXPENSE')}
-            />
-            Expense
-          </label>
-        </fieldset>
-        {fieldError('type')}
-
-        <fieldset aria-describedby={errorId('planned')}>
-          <legend>Timing</legend>
-          <label className="add-choice">
-            <input
-              type="radio"
-              name={`${ids}-timing`}
-              ref={plannedRef}
-              checked={form.planned === true}
-              onChange={() => update('planned', true)}
-            />
-            Planned
-          </label>
-          <label className="add-choice">
-            <input
-              type="radio"
-              name={`${ids}-timing`}
-              checked={form.planned === false}
-              onChange={() => update('planned', false)}
-            />
-            Unplanned
-          </label>
-        </fieldset>
-        {fieldError('planned')}
+        <EntryForm form={form} errors={errors} onChange={update} refs={refs} />
 
         <div className="modal-actions">
           <button type="button" className="modal-link" onClick={onClose}>

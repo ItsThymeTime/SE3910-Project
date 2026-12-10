@@ -232,7 +232,14 @@ test('confirming an entry in another month refreshes the balance and month but s
   confirmEntry();
 
   await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
-  expect(addAdjustment).toHaveBeenCalledWith({ date: '2027-01-10', amount: '20.00', type: 'INCOME', planned: true, description: null });
+  expect(addAdjustment).toHaveBeenCalledWith({
+    date: '2027-01-10',
+    amount: '20.00',
+    type: 'INCOME',
+    planned: true,
+    description: null,
+    repeat: null,
+  });
   await waitFor(() => expect(getMe).toHaveBeenCalledTimes(2));
   await waitFor(() => expect(getMonth).toHaveBeenCalledTimes(2));
   expect(getMonth).toHaveBeenLastCalledWith(2026, 12);
@@ -290,6 +297,28 @@ test('the day pop-up lists the new entry right after Confirm, before the month f
   const day = await screen.findByRole('dialog', { name: 'Thursday, December 3, 2026' });
   expect(within(day).getByText('Groceries')).toBeInTheDocument();
   expect(within(day).queryByText('No income or expenses on this day.')).not.toBeInTheDocument();
+});
+
+test('a saved repeat is not listed at once: the day waits for the month to reload with all its copies', async () => {
+  getMe.mockResolvedValue(demoUser);
+  render(<App />);
+  const form = await openDayThree();
+  const paycheck = { id: 53, date: '2026-12-03', amount: '1200.00', type: 'INCOME', planned: true, description: 'Paycheck', repeatCount: 5 };
+  addAdjustment.mockResolvedValue(paycheck);
+  getMonth.mockReturnValue(new Promise(() => {})); // the reload never finishes
+
+  fireEvent.change(within(form).getByLabelText('Amount ($)'), { target: { value: '1200' } });
+  fireEvent.change(within(form).getByLabelText('Description (optional)'), { target: { value: 'Paycheck' } });
+  fireEvent.click(within(form).getByRole('radio', { name: 'Income' }));
+  fireEvent.change(within(form).getByLabelText('Repeat'), { target: { value: 'EVERY_N_WEEKS' } });
+  fireEvent.change(within(form).getByLabelText('Number of weeks'), { target: { value: '1' } });
+  fireEvent.click(within(form).getByRole('radio', { name: 'No end date' }));
+  fireEvent.click(within(form).getByRole('button', { name: 'Submit' }));
+  confirmEntry();
+
+  const day = await screen.findByRole('dialog', { name: 'Thursday, December 3, 2026' });
+  expect(within(day).queryByText('Paycheck')).not.toBeInTheDocument();
+  expect(getMonth).toHaveBeenCalledTimes(2);
 });
 
 test('while a pop-up is open the page behind it is inert, so keyboard focus cannot open a second one', async () => {
