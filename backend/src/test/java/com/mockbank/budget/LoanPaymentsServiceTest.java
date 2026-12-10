@@ -134,6 +134,13 @@ class LoanPaymentsServiceTest {
     }
 
     @Test
+    void aDescriptionOfOnlyUnicodeSpacesBecomesLoanPayment() {
+        LoanPaymentPlan plan = service.add(user, AMOUNT, BigDecimal.ONE, RATE, JAN_15, "  ");
+        assertThat(plan.description()).isEqualTo("Loan payment");
+        assertThat(saved().get(0).getDescription()).isEqualTo("Loan payment");
+    }
+
+    @Test
     void blankDescriptionBecomesLoanPayment() {
         LoanPaymentPlan blank = service.add(user, AMOUNT, BigDecimal.ONE, RATE, JAN_15, "   ");
         assertThat(blank.description()).isEqualTo("Loan payment");

@@ -70,7 +70,7 @@ public class LoanPaymentsService {
     }
 
     private static String checkDescription(String description) {
-        String text = description == null ? "" : description.trim();
+        String text = description == null ? "" : description.strip(); // strip(), like BalanceService, so Unicode spaces count as blank
         if (text.isEmpty()) {
             return DEFAULT_DESCRIPTION;
         }

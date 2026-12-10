@@ -249,3 +249,41 @@ test('Cancel closes the pop-up', () => {
 
   expect(onClose).toHaveBeenCalledTimes(1);
 });
+
+test('Confirm saves what was checked, even if the fields changed while the check was on its way', async () => {
+  let resolveCheck;
+  checkLoanPayments.mockReturnValue(new Promise((resolve) => (resolveCheck = resolve)));
+  renderDialog();
+  type('First payment', '2027-01-15');
+  click('Next');
+
+  type('First payment', '2027-02-20');
+  type('Description (optional)', 'Something else');
+  await act(async () => resolveCheck(PLAN));
+  await screen.findByRole('dialog', { name: 'Check your loan payments' });
+  click('Confirm');
+
+  await waitFor(() => expect(addLoanPayments).toHaveBeenCalledTimes(1));
+  expect(addLoanPayments).toHaveBeenCalledWith(BODY);
+});
+
+test('an onAdded that throws is not shown as a save error and Confirm stays disabled', async () => {
+  const onAdded = jest.fn(() => {
+    throw new Error('parent failed');
+  });
+  render(<LoanPaymentsDialog loan={LOAN} monthlyPayment="155.54" onAdded={onAdded} onClose={jest.fn()} onSessionExpired={jest.fn()} />);
+  await toCheckStep();
+  // Run the button's own handler, so the caller's failure comes back here instead of becoming an unhandled rejection.
+  const button = screen.getByRole('button', { name: 'Confirm' });
+  const reactProps = button[Object.keys(button).find((key) => key.startsWith('__reactProps'))];
+
+  let outcome;
+  await act(async () => {
+    outcome = await reactProps.onClick().catch((err) => err);
+  });
+  expect(outcome).toEqual(new Error('parent failed'));
+
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  expect(screen.queryByText('parent failed')).not.toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Confirm' })).toBeDisabled();
+});

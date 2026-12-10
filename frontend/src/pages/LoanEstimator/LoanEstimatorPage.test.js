@@ -452,3 +452,28 @@ test('Calculate after adding removes the confirmation', async () => {
   expect(screen.queryByRole('status')).not.toBeInTheDocument();
   expect(await screen.findByText(estimate.message)).toBeInTheDocument();
 });
+
+test('after Confirm keyboard focus moves to the confirmation', async () => {
+  await calculated();
+  await addPayments();
+
+  expect(screen.getByRole('status')).toHaveFocus();
+});
+
+test('the confirmation is outside the polite live region', async () => {
+  const { container } = await calculated();
+  await addPayments();
+
+  expect(container.querySelector('[aria-live="polite"]')).not.toContainElement(screen.getByRole('status'));
+});
+
+test('reports the pop-up opening and closing through onPopupChange', async () => {
+  const onPopupChange = jest.fn();
+  await calculated({ onPopupChange });
+  fireEvent.click(screen.getByRole('button', { name: ADD }));
+  expect(onPopupChange).toHaveBeenLastCalledWith(true);
+  fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+  expect(onPopupChange).toHaveBeenLastCalledWith(false);
+  await addPayments();
+  expect(onPopupChange).toHaveBeenLastCalledWith(false);
+});

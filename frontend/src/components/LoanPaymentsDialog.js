@@ -38,7 +38,7 @@ function LoanPaymentsDialog({ loan, monthlyPayment, onAdded, onClose, onSessionE
   const [firstPaymentDate, setFirstPaymentDate] = useState('');
   const [description, setDescription] = useState('Loan payment');
   const [step, setStep] = useState('edit');
-  const [plan, setPlan] = useState(null);
+  const [checked, setChecked] = useState(null); // { body, plan }: what was sent to the check and the server's plan for it
   const [errors, setErrors] = useState({}); // { date, description, form }
   const [isBusy, setIsBusy] = useState(false);
   const [saveError, setSaveError] = useState('');
@@ -61,8 +61,6 @@ function LoanPaymentsDialog({ loan, monthlyPayment, onAdded, onClose, onSessionE
     (step === 'check' ? confirmRef : dateRef).current?.focus();
   }, [step]);
 
-  const body = { ...loan, firstPaymentDate, description };
-
   function showFieldError(field, message) {
     setErrors({ [field]: message });
     (field === 'description' ? descriptionRef : dateRef).current?.focus();
@@ -81,7 +79,8 @@ function LoanPaymentsDialog({ loan, monthlyPayment, onAdded, onClose, onSessionE
     setIsBusy(true);
     setErrors({});
     try {
-      setPlan(await checkLoanPayments(body));
+      const body = { ...loan, firstPaymentDate, description };
+      setChecked({ body, plan: await checkLoanPayments(body) });
       setSaveError('');
       setStep('check');
     } catch (err) {
@@ -115,23 +114,25 @@ function LoanPaymentsDialog({ loan, monthlyPayment, onAdded, onClose, onSessionE
     busyRef.current = true;
     setIsBusy(true);
     setSaveError('');
+    let added;
     try {
-      const added = await addLoanPayments(body);
-      setIsAdded(true); // saved: the guard stays set, so a later Confirm click cannot add the payments again
-      onAdded(added);
-      return;
+      added = await addLoanPayments(checked.body); // the body that was checked, not what the fields say now
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) {
         onSessionExpired();
         return;
       }
       setSaveError(err.message);
+      busyRef.current = false;
+      setIsBusy(false);
+      return;
     }
-    busyRef.current = false;
-    setIsBusy(false);
+    setIsAdded(true); // saved: the guard stays set, so a later Confirm click cannot add the payments again
+    onAdded(added); // outside the try: a failure in the caller is not a failed save
   }
 
   if (step === 'check') {
+    const { plan } = checked;
     return (
       <Modal title="Check your loan payments" onClose={backToForm}>
         <dl className="add-summary">

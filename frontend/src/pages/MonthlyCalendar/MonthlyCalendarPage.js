@@ -41,6 +41,7 @@ function MonthlyCalendarPage({ me, onLogout, onMeChanged, onSessionExpired }) {
   const [adding, setAdding] = useState(null); // null, or { date: 'YYYY-MM-DD', returnToDay: 'YYYY-MM-DD' | null }
   const [deletingDay, setDeletingDay] = useState(null); // null, or the 'YYYY-MM-DD' whose entry is being deleted
   const [editingDay, setEditingDay] = useState(null); // null, or the 'YYYY-MM-DD' whose entry is being edited
+  const [loanPopupOpen, setLoanPopupOpen] = useState(false); // the Estimator's loan pop-up, which it draws outside <main>
   const [goalPopup, setGoalPopup] = useState(null); // null, 'set' (set or change) or 'remove'
   const [skipped, setSkipped] = useState(() => sessionStorage.getItem(SKIP_KEY) === 'true');
   const savingsGoal = me.savingsGoal ?? null; // older answers have no savingsGoal field
@@ -218,7 +219,8 @@ function MonthlyCalendarPage({ me, onLogout, onMeChanged, onSessionExpired }) {
     adding !== null ||
     deletingDay !== null ||
     editingDay !== null ||
-    goalPopup !== null;
+    goalPopup !== null ||
+    loanPopupOpen;
 
   return (
     <div className="calendar-layout">
@@ -252,7 +254,12 @@ function MonthlyCalendarPage({ me, onLogout, onMeChanged, onSessionExpired }) {
           aria-labelledby={`${tabIds}-tab-estimator`}
           hidden={tab !== 'estimator'}
         >
-          <LoanEstimatorPage me={me} onSessionExpired={onSessionExpired} onPaymentsAdded={handleLoanPaymentsAdded} />
+          <LoanEstimatorPage
+            me={me}
+            onSessionExpired={onSessionExpired}
+            onPaymentsAdded={handleLoanPaymentsAdded}
+            onPopupChange={setLoanPopupOpen}
+          />
         </div>
       </main>
 

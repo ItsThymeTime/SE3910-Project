@@ -881,3 +881,63 @@ test('adding loan payments from the Estimator refreshes the balance and calendar
   expect(estimateLoan).toHaveBeenCalledTimes(1);
   expect(screen.getByRole('tab', { name: 'Estimator' })).toHaveAttribute('aria-selected', 'true');
 });
+
+describe('the page behind the loan pop-up', () => {
+  const plan = {
+    monthlyPayment: '155.54',
+    paymentCount: 36,
+    firstPaymentDate: '2027-01-15',
+    lastPaymentDate: '2029-12-15',
+    firstDates: ['2027-01-15', '2027-02-15', '2027-03-15'],
+    description: 'Loan payment',
+  };
+
+  async function openLoanPopup() {
+    getMe.mockResolvedValue(demoUser);
+    estimateLoan.mockResolvedValue(loanEstimate);
+    checkLoanPayments.mockResolvedValue(plan);
+    addLoanPayments.mockResolvedValue(plan);
+    const { container } = render(<App />);
+    await screen.findByRole('heading', { name: 'December 2026' });
+    fireEvent.click(screen.getByRole('tab', { name: 'Estimator' }));
+    fillLoan();
+    fireEvent.click(screen.getByRole('button', { name: 'Calculate' }));
+    await screen.findByText(loanEstimate.message);
+    fireEvent.click(screen.getByRole('button', { name: 'Add payments to calendar' }));
+    return container;
+  }
+
+  const expectInert = (container, inert) => {
+    expect(container.querySelector('main').hasAttribute('inert')).toBe(inert);
+    expect(container.querySelector('aside').hasAttribute('inert')).toBe(inert);
+  };
+
+  test('is inert while the loan pop-up is open and the pop-up is outside it', async () => {
+    const container = await openLoanPopup();
+
+    const dialog = screen.getByRole('dialog', { name: 'Add loan payments to your calendar' });
+    expectInert(container, true);
+    expect(container.querySelector('main')).not.toContainElement(dialog);
+    expect(container.querySelector('aside')).not.toContainElement(dialog);
+  });
+
+  test('is usable again after Cancel', async () => {
+    const container = await openLoanPopup();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+
+    expectInert(container, false);
+  });
+
+  test('is usable again after the payments are saved', async () => {
+    const container = await openLoanPopup();
+    fireEvent.change(screen.getByLabelText('First payment'), { target: { value: '2027-01-15' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+    await screen.findByRole('dialog', { name: 'Check your loan payments' });
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));
+
+    await screen.findByRole('status');
+
+    expectInert(container, false);
+  });
+});
