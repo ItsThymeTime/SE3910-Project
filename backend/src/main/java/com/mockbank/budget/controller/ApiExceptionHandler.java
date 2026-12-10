@@ -87,6 +87,7 @@ public class ApiExceptionHandler {
             case "termMonths" -> LoanEstimateService.TERM_MESSAGE;
             case "interestRate" -> "Interest rate must be a number";
             case "date" -> "Enter a date";
+            case "firstPaymentDate" -> "Enter a first payment date";
             case "type" -> "Choose Income or Expense";
             case "planned" -> "Choose Planned or Unplanned";
             default -> "Request body is not valid";
