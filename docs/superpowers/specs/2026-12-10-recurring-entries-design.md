@@ -321,3 +321,8 @@ The add pop-up's validation, its error handling, 401 → login and the delete po
 - How the batched insert is written, within the speed and no-config-change rules in section 3.
 - The exact layout and CSS of the new fields and the tick-box grid, matching the existing pop-ups.
 - Whether the browser's date-rule code and the server's share test cases by copying the examples in section 2. They should.
+
+## Added after the final review
+
+- **Split repeats stay one repeat.** A "this and all future" edit saves its new repeat with a link to the one it replaced (`recurring_series.previous_series_id`, migration 006). A later "this and all future" edit or delete on the earlier repeat also deletes every repeat split off from it, so a second raise from an earlier date can't leave two paychecks on one day. *(My call.)* An edit that turns a repeat into a single entry isn't linked, so it stays.
+- **Where a split repeat ends.** The earlier part of a split repeat is cut off the day before the split, but the edit form and the "↻ Repeats …" line show the end date of the last part split off from it ("No end date" if that part has none). *(Your decision.)*
