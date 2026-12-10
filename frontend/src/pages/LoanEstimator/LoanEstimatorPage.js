@@ -22,6 +22,7 @@ function LoanEstimatorPage({ me, onSessionExpired }) {
   const resultInputsRef = useRef(null); // the cleaned inputs the shown result was calculated from
   const requestIdRef = useRef(0); // an answer counts only if it belongs to the latest request
   const calculatingRef = useRef(false);
+  const mountedRef = useRef(false); // answers that arrive after the page is gone (logged out) are ignored
   const fieldRefs = { amount: useRef(null), term: useRef(null), rate: useRef(null) };
 
   function update(fieldName, value) {
@@ -40,13 +41,13 @@ function LoanEstimatorPage({ me, onSessionExpired }) {
     setRequestError('');
     try {
       const estimate = await estimateLoan(inputs);
-      if (requestId !== requestIdRef.current) {
+      if (!mountedRef.current || requestId !== requestIdRef.current) {
         return;
       }
       resultInputsRef.current = inputs;
       setResult(estimate);
     } catch (err) {
-      if (requestId !== requestIdRef.current) {
+      if (!mountedRef.current || requestId !== requestIdRef.current) {
         return;
       }
       if (err instanceof ApiError && err.status === 401) {
@@ -84,15 +85,24 @@ function LoanEstimatorPage({ me, onSessionExpired }) {
     request({ loanAmount: amount.value, termMonths: term.value, interestRate: rate.value });
   }
 
-  // A refreshed /api/me (entry added, goal changed...) can change the answer: ask again.
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+
+  // A refreshed /api/me (entry added, goal changed...) can change the answer: ask again, for the result
+  // on screen or, if none is shown yet, for the request still on its way (its answer may predate the change).
   const previousMe = useRef(me);
   useEffect(() => {
     if (previousMe.current === me) {
       return;
     }
     previousMe.current = me;
-    if (resultInputsRef.current) {
-      request(resultInputsRef.current);
+    const inputs = resultInputsRef.current ?? (calculatingRef.current ? requestRef.current : null);
+    if (inputs) {
+      request(inputs);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [me]);
@@ -132,12 +142,13 @@ function LoanEstimatorPage({ me, onSessionExpired }) {
         </button>
       </form>
 
+      {/* The alert announces itself; inside the polite region below some screen readers would read it twice. */}
+      {requestError && (
+        <p className="loan-request-error" role="alert">
+          {requestError}
+        </p>
+      )}
       <div className="loan-result" aria-live="polite">
-        {requestError && (
-          <p className="loan-request-error" role="alert">
-            {requestError}
-          </p>
-        )}
         {result && (
           <>
             <dl className="loan-figures">

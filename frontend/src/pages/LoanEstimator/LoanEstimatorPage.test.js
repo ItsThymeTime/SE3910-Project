@@ -53,6 +53,26 @@ test('the result area is a polite live region', () => {
   expect(document.querySelector('[aria-live="polite"]')).toBeInTheDocument();
 });
 
+test('the figures are announced through the live region', async () => {
+  renderPage();
+  fillValid();
+  calculate();
+  await screen.findByText(estimate.message);
+  const region = document.querySelector('[aria-live="polite"]');
+  expect(region).toContainElement(screen.getByText(estimate.message));
+  expect(region).toContainElement(screen.getByText('Monthly payment'));
+});
+
+test('an error is an alert outside the live region, so it is announced once', async () => {
+  estimateLoan.mockRejectedValue(new ApiError(400, 'Use at most 2 decimal places'));
+  renderPage();
+  fillValid();
+  calculate();
+  const alert = await screen.findByRole('alert');
+  expect(alert).toHaveTextContent('Use at most 2 decimal places');
+  expect(document.querySelector('[aria-live="polite"]')).not.toContainElement(alert);
+});
+
 test('invalid inputs show errors under the fields, focus the first bad one and send nothing', () => {
   renderPage();
   type(TERM, '361');
@@ -183,6 +203,66 @@ test('a new me with no result shown does not calculate', () => {
   fillValid();
   rerender(<LoanEstimatorPage me={{ username: 'sam', n: 2 }} onSessionExpired={onSessionExpired} />);
   expect(estimateLoan).not.toHaveBeenCalled();
+});
+
+test('a new me after a failed request (nothing shown, nothing in flight) does not calculate', async () => {
+  estimateLoan.mockRejectedValue(new Error('Failed to fetch'));
+  const { rerender, onSessionExpired } = renderPage();
+  fillValid();
+  calculate();
+  await screen.findByRole('alert');
+  rerender(<LoanEstimatorPage me={{ username: 'sam', n: 2 }} onSessionExpired={onSessionExpired} />);
+  expect(estimateLoan).toHaveBeenCalledTimes(1);
+});
+
+test('a new me while the first Calculate is in flight asks again with the same inputs', async () => {
+  let resolveFirst;
+  let resolveSecond;
+  estimateLoan
+    .mockReturnValueOnce(new Promise((r) => (resolveFirst = r)))
+    .mockReturnValueOnce(new Promise((r) => (resolveSecond = r)));
+  const { rerender, onSessionExpired } = renderPage();
+  fillValid();
+  calculate();
+
+  rerender(<LoanEstimatorPage me={{ username: 'sam', n: 2 }} onSessionExpired={onSessionExpired} />);
+
+  expect(estimateLoan).toHaveBeenCalledTimes(2);
+  expect(estimateLoan.mock.calls[1][0]).toEqual(estimateLoan.mock.calls[0][0]);
+  resolveFirst({ ...estimate, message: 'Old advice.' });
+  await new Promise((r) => setTimeout(r, 0));
+  expect(screen.queryByText('Old advice.')).not.toBeInTheDocument();
+  resolveSecond({ ...estimate, message: 'New advice.' });
+  expect(await screen.findByText('New advice.')).toBeInTheDocument();
+});
+
+test('an edit during a recalculation shows no result from it', async () => {
+  const { rerender, onSessionExpired } = renderPage();
+  fillValid();
+  calculate();
+  await screen.findByText(estimate.message);
+  let resolve;
+  estimateLoan.mockReturnValueOnce(new Promise((r) => (resolve = r)));
+  rerender(<LoanEstimatorPage me={{ username: 'sam', n: 2 }} onSessionExpired={onSessionExpired} />);
+  expect(estimateLoan).toHaveBeenCalledTimes(2);
+
+  type(AMOUNT, '6000');
+  expect(screen.queryByText(estimate.message)).not.toBeInTheDocument();
+  resolve({ ...estimate, message: 'Recalculated advice.' });
+  await new Promise((r) => setTimeout(r, 0));
+  expect(screen.queryByText('Recalculated advice.')).not.toBeInTheDocument();
+});
+
+test('an answer that arrives after the page is gone is ignored', async () => {
+  let reject;
+  estimateLoan.mockReturnValue(new Promise((_, r) => (reject = r)));
+  const { onSessionExpired, unmount } = renderPage();
+  fillValid();
+  calculate();
+  unmount();
+  reject(new ApiError(401, 'Not logged in'));
+  await new Promise((r) => setTimeout(r, 0));
+  expect(onSessionExpired).not.toHaveBeenCalled();
 });
 
 test('an answer that arrives after an input changed is not shown', async () => {
