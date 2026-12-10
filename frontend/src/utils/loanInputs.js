@@ -38,7 +38,10 @@ export function parseLoanTerm(text) {
   return { value };
 }
 
-/** "7.125%" -> { value: "7.125" }: a yearly percentage from 0 to 100 with at most 3 decimals. */
+/**
+ * "7.125%" -> { value: "7.125" }: a yearly percentage from 0 to 100 with at most 3 decimals.
+ * A leading dot means "0." (".5" -> "0.5") and zeros at the end of the decimals are dropped ("7.1250" -> "7.125").
+ */
 export function parseInterestRate(text) {
   let cleaned = text.trim();
   if (cleaned === '') {
@@ -47,11 +50,12 @@ export function parseInterestRate(text) {
   if (cleaned.endsWith('%')) {
     cleaned = cleaned.slice(0, -1).trim();
   }
-  const match = /^(\d+)(?:\.(\d+))?$/.exec(cleaned);
-  if (!match) {
+  const match = /^(\d*)(?:\.(\d+))?$/.exec(cleaned);
+  if (!match || (match[1] === '' && match[2] === undefined)) {
     return { error: 'Enter a number, like 7.5' };
   }
-  const [, whole, fraction = ''] = match;
+  const whole = match[1] || '0';
+  const fraction = (match[2] ?? '').replace(/0+$/, '');
   if (fraction.length > 3) {
     return { error: 'Use at most 3 decimal places' };
   }

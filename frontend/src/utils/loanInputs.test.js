@@ -46,7 +46,12 @@ describe('parseInterestRate', () => {
     ['7.125%', '7.125'],
     ['0', '0'],
     [' 100 ', '100'],
-    ['100.000', '100.000'],
+    ['100.000', '100'],
+    ['.5', '0.5'],
+    ['.5%', '0.5'],
+    ['7.1250', '7.125'],
+    ['7.1200', '7.12'],
+    ['0.0', '0'],
   ])('accepts %s', (text, value) => {
     expect(parseInterestRate(text)).toEqual({ value });
   });
@@ -57,6 +62,10 @@ describe('parseInterestRate', () => {
     ['-1', 'Enter a number, like 7.5'],
     ['7.5.1', 'Enter a number, like 7.5'],
     ['7.1234', 'Use at most 3 decimal places'],
+    ['7.1255', 'Use at most 3 decimal places'],
+    ['.', 'Enter a number, like 7.5'],
+    ['%', 'Enter a number, like 7.5'],
+    ['.%', 'Enter a number, like 7.5'],
     ['100.1', 'Interest rate can be at most 100%'],
   ])('rejects %p', (text, error) => {
     expect(parseInterestRate(text)).toEqual({ error });
